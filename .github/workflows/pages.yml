@@ -116,6 +116,9 @@ jobs:
   deploy:
     needs: site
     runs-on: ubuntu-latest
+    concurrency:   # one deployment at a time (a push to main and one to dev both publish the whole site)
+      group: pages-deploy
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write
