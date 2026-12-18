@@ -1,0 +1,57 @@
+# What is simulated
+
+The page runs a real SimpleFOC firmware against a model of the board and the motor. The model is the one of
+[Arduino-FOC-sim](https://github.com/candas-agent/Arduino-FOC-sim) (`ext/arduino-foc-sim/sim/model/plant.cpp`).
+
+## What runs
+
+- **SimpleFOC**: the official `dev` branch of [Arduino-FOC](https://github.com/simplefoc/Arduino-FOC) (`BLDCMotor`,
+  `BLDCDriver6PWM`, `LowsideCurrentSense`, `HallSensor`, `Encoder`, `MagneticSensorSPI`, `Commander`) and two classes
+  of [Arduino-FOC-drivers](https://github.com/simplefoc/Arduino-FOC-drivers) (`SmoothingSensor`,
+  `MXLEMMINGObserverSensor`), compiled unmodified, with their defects. The commits are pinned in
+  `.github/workflows/pages.yml`.
+- **The bench firmware** (`firmware/`): the SimpleFOC set-up, the commands of [firmware.md](firmware.md) and the
+  safety cuts. It runs in its plain SimpleFOC mode (`XR1`).
+- Only the lowest layer is replaced (`sim/simfw.cpp`): `_configure6PWM` / `_writeDutyCycle6PWM`, the low side ADC
+  functions, pins and interrupts, SPI, `Serial`, `micros()` and `delay()`.
+
+## The model
+
+- **Motor**: three-phase PMSM in the d/q frame: R, Ld, Lq, KV, pole pairs, optional magnetic saturation and 5th /
+  7th back-EMF harmonics; wheel inertia, dry and viscous friction, optional cogging and load torque. The firmware
+  starts with the motor's true data; changing R, Ld, Lq or KV afterwards simulates wrong motor data.
+- **Power stage**: centre-aligned PWM switched edge by edge in each period, dead time plus switching delay, node
+  capacitance, body diodes, R_ds_on.
+- **Bus**: capacitor fed by a lab supply (absorbs nothing: braking raises the bus) or a battery; the firmware reads
+  the bus voltage at start-up only.
+- **Current sense**: low side, sampled at the start of each period; sense resistance and amplifier gain, 2 or 3
+  phases, 12-bit ADC, noise, settling of the reading in the low side window, offset and gain errors appearing after
+  the start-up calibration.
+- **Sensors**: hall edges from the true angle (placement errors, duty errors, hysteresis, jitter); quadrature
+  encoder counts (no index); the angle register of an AS5047 answering real SPI frames (14 bits, parity, magnet
+  zero and eccentricity).
+- **Microcontroller**: only the duration of one firmware loop (with a small jitter); the motor keeps moving while
+  the firmware computes. Blocking code (`delay()`, the sensor alignment) advances the model as on a board.
+- **Sound**: synthesised from the simulated currents (torque ripple, radial force, PWM whine), not recorded.
+
+## Presets
+
+| Preset | Values |
+|---|---|
+| B-G431B-ESC1 | 12 V, 25 kHz, 3 shunts with op-amps. Dead time measured on a board; loop time, noise and capacitances estimated. Default board. |
+| STM32F103 | 26 V, 16 kHz, current read across the low side MOSFETs on 2 phases. Loop time, noise, current sense gain and offsets, dead time measured on one board. |
+| Hoverboard wheel | 15 pole pair hub motor, fitted on bench measurements. Default motor. |
+| Hoverboard wheel (F103 bench, Dec. 2026) | the same type of motor measured without the board (LCR meter, back-EMF on a calibrated scope, coast-downs). |
+
+Each preset's description in the page (Configuration tabs) says which values are measured and which are estimates.
+
+## What is not simulated
+
+- Any specific microcontroller or driver chip: no timer or ADC registers, interrupt latency, clock, RAM or flash
+  limits. A bug in a hardware driver of SimpleFOC does not show here.
+- Temperature (resistance drift), iron losses, back-EMF harmonics other than the 5th and 7th, mechanical resonances,
+  switching noise and EMI.
+- Your own sketch: only the bench firmware runs, with its commands. To run the library's own examples on the same
+  model, see [Arduino-FOC-sim](https://github.com/candas-agent/Arduino-FOC-sim).
+
+It is a model: it shows how the control code behaves, not what a given board will do.
