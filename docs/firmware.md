@@ -1,0 +1,46 @@
+# Firmware commands
+
+Commands typed in the page's command line (or in the native console). The firmware starts with the motor
+**disabled**, velocity open loop, voltage mode, target 0; the page then sends its own start-up sequence
+(plain SimpleFOC mode, safety cuts off, FOC current torque mode, target 0.3 A, enabled).
+
+## SimpleFOC motor commands (`M`)
+
+The standard [Commander motor commands](https://docs.simplefoc.com/commander_interface): `ME1` / `ME0` enable /
+disable, `MC0..4` control loop, `MT0..2` torque mode, `M<value>` target, `MLC` `MLV` `MLU` limits, `MVP` `MVI`
+`MVD` `MVR` `MVL` `MVF` velocity PID (`MA…` angle, `MQ…` current q, `MD…` current d), `MCD` motion downsample,
+`MSM` sensor offset, `MR` `MID` `MIQ` `MK` motor data, `M` alone prints the state. The page's controls use them.
+
+## Bench commands
+
+| Command | Action |
+|---|---|
+| `?` | in the page: list of the commands |
+| `X` | safety settings and the last fault (1 timeout, 2 overcurrent, 3 heartbeat, 4 overspeed, 5 wrong direction) |
+| `XC` | clear the last fault |
+| `XT30` | run timeout [s]: the motor is disabled after this time enabled (0 = off) |
+| `XI4` | overcurrent cut [A] on any phase (0 = off) |
+| `XS15` | closed loop runaway cuts [rad/s]: overspeed above this for 100 ms, wrong direction (0 = off) |
+| `XH1` / `XH0` | heartbeat: the motor is disabled if no command arrives for 2 s |
+| `XR1` / `XR0` | plain SimpleFOC behaviour (the page's mode) / bench behaviour (the bench resets the voltage limit every loop and forces the current mode in closed loop) |
+| `MLU4` | voltage limit of the current controllers [V] |
+| `S` / `SA` | hall builds: sensor state / align the halls again (the motor moves) |
+| `ST5` / `ST0` | hall builds: `HallSensor` alone (60° steps) / with the `SmoothingSensor` |
+| `D` | open loop settings; `DB<V>` open loop voltage, `DE1` equal amplitude, `DO1` / `DO0` observer on / off, `DC<A>` dead-time loss measurement |
+| `XO` | re-centre the current sense offsets (motor enabled at 0 V in open loop) |
+| `XG0` / `XG7` | hall builds: inject an invalid hall state (000 / 111) for one loop |
+| `R838` | record 800 samples every 838 µs, then disable the motor and print them as CSV; `RD` prints them again |
+| `P` | ping (keeps the heartbeat alive) |
+
+## Native console only
+
+| Line | Action |
+|---|---|
+| `@<s>` | run the firmware for this simulated time |
+| `?` | instead of the list: firmware values, the true motor state, bus voltage and supply current |
+| `set <key>=<value>` | change a model parameter while running (`tl` load torque, `J`, `vbus`, `mag_offset`, …) |
+| `trace <file> <ms>` / `trace off` | CSV of the firmware values and the true currents, speed and angle |
+| `# …`, `quit` | comment, stop |
+
+Model parameters can also be given as `key=value` arguments (`./simfw_magnetic mag_ecc=0.05`); the list and the
+defaults are in `cfg` at the top of `sim/simfw.cpp`.
