@@ -80,14 +80,14 @@ async function main() {
       r = await vel(p, 2000);
       check(v0 === 'mech mech' && r.mc === '0' && r.mt === '2' && r.en && r.v > 1, 'start-up: motor view first and shown, torque mode MT2 MC0 0.3 A, wheel turning', `${v0} MC${r.mc} MT${r.mt} ${r.v.toFixed(2)}`);
       const ls = await p.evaluate(() => document.getElementById('stat').textContent), lk = /loop ([0-9.]+) kHz/.exec(ls);
-      check(lk && near(+lk[1], 4.6, 0.3), 'status shows the firmware loop rate (GD32 hall ~4.6 kHz)', ls);
+      check(lk && near(+lk[1], 16.7, 1), 'status shows the firmware loop rate (ESC1 ~16.7 kHz)', ls);
       // Halls signal: the code read by the firmware (1..6), lanes A B C under the curves; not offered without halls
       const hc = new Set(); for (let i = 0; i < 6; i++) { hc.add((await sig(p)).hall); await p.waitForTimeout(150); }
       check([...hc].every(h => /^[1-6] \([01]{3}\)$/.test(h)) && hc.size > 1, 'graph: Halls signal shows the hall code and changes', [...hc].join(' | '));
       // half-bridge view: one PWM period of the model, 3 rows, each high side on for about its duty
       await p.click('#views button[data-v="hb"]'); await p.waitForTimeout(800);
       const hb = await p.evaluate(() => { const s = document.getElementById('hb'); return {vis: s.getBoundingClientRect().height > 100, paths: s.querySelectorAll('path.nv').length, txt: s.textContent}; });
-      check(hb.vis && hb.paths >= 3 && /62\.5 µs/.test(hb.txt) && /dead time 1\.58 µs/.test(hb.txt) && /I bus -?[0-9.]+ A · (zero|active|dead)/.test(hb.txt), 'half-bridge view: one 62.5 µs period, 3 node voltages, dead time 1.58 µs (0.83 + 0.75), bus current and bridge state', `${hb.vis} ${hb.paths}`);
+      check(hb.vis && hb.paths >= 3 && /40\.0 µs/.test(hb.txt) && /dead time 0\.37 µs/.test(hb.txt) && /I bus -?[0-9.]+ A · (zero|active|dead)/.test(hb.txt), 'half-bridge view (ESC1): one 40 µs period, 3 node voltages, dead time 0.37 µs (0.80 - 0.43), bus current and bridge state', `${hb.vis} ${hb.paths} ${hb.txt.slice(0, 200)}`);
       // Freeze keeps the period while the simulation runs on; Live renews it (twice a second)
       const nodeV = () => p.evaluate(() => [...document.querySelectorAll('#hb path.nv')].map(e => e.getAttribute('d')).join());
       await p.click('#hbfz'); const f0 = await nodeV(); await p.waitForTimeout(1500); const f1 = await nodeV();
@@ -200,10 +200,10 @@ async function main() {
   const rdsUi = async q => { await q.click('#ctabs button[data-c=board]'); const a = await q.evaluate(() => !!document.getElementById('m_rds'));
     await q.click('#ctabs button[data-c=cs]'); const b = await q.evaluate(() => [document.getElementById('m_rds_sense').checked, !!document.getElementById('m_shunt')]); return [a, ...b].join(' '); };
   const re1 = await rdsUi(p); await p.context().close();
-  p = await open('hall'); const re2 = await rdsUi(p);
+  p = await open('hall&board=f103'); const re2 = await rdsUi(p);
   await p.click('#m_rds_sense'); await p.waitForTimeout(1500); const re3 = await p.evaluate(() => [!!document.getElementById('m_shunt'), /rds_sense=0/.test(location.hash)].join(' '));
   await p.context().close();
-  check(re1 === 'true false true' && re2 === 'true true false' && re3 === 'true true', 'Current sense: ESC1 shunt, GD32 read across the MOSFETs (R_ds_on), unchecking shows the shunt', `${re1} | ${re2} | ${re3}`);
+  check(re1 === 'true false true' && re2 === 'true true false' && re3 === 'true true', 'Current sense: ESC1 shunt, F103 read across the MOSFETs (R_ds_on), unchecking shows the shunt', `${re1} | ${re2} | ${re3}`);
 
   // 6b. a blocking command (SA: alignment, delay() inside) is replayed: the motor is seen to move
   p = await open('hall');
@@ -223,7 +223,7 @@ async function main() {
   for (const x of await p.$$('#cc button[data-k]')) if ((await x.textContent()).startsWith('Re-centre')) { await x.click(); break; }
   await p.waitForTimeout(5000); r = await vel(p, 2000);
   const xo = /offset error removed \[A\]: a (-?[0-9.]+) b (-?[0-9.]+)/.exec(await logText(p));
-  check(xo && near(+xo[1], 0.044, 0.01) && near(+xo[2], 0.004, 0.01), 'Re-centre offsets: offset a removed at standstill', xo && xo.slice(1).join(' '));
+  check(xo && near(+xo[1], 0.05, 0.01) && near(+xo[2], 0, 0.01), 'Re-centre offsets: offset a removed at standstill', xo && xo.slice(1).join(' '));
   check(r.mc === '1' && r.mt === '2' && r.en && near(r.v, 5, 0.5), 'Re-centre offsets: control restored (MC1 MT2 M5 enabled)', `MC${r.mc} MT${r.mt} ${r.v.toFixed(2)}`);
   await p.context().close();
 

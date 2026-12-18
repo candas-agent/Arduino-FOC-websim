@@ -1,7 +1,9 @@
 # Builds the bench firmware (native + WebAssembly), tests it, and publishes the page on GitHub Pages.
-# Every push and pull request: native builds + smoke test, WebAssembly builds + page test in headless Chromium.
-# Push to main (or a manual run): the page (web/) is published on GitHub Pages
-# (repository Settings > Pages > Source: GitHub Actions).
+# - test: every push and pull request: native builds + smoke test, WebAssembly builds + page test in headless Chromium.
+# - site: a push to main or dev (or a manual run) rebuilds BOTH branches into one site:
+#     main -> https://<owner>.github.io/<repo>/       (submodule pinned on an Arduino-FOC-sim release)
+#     dev  -> https://<owner>.github.io/<repo>/dev/   (Arduino-FOC-sim followed on its dev branch)
+#   (repository Settings > Pages > Source: GitHub Actions)
 name: pages
 on:
   push:
@@ -17,13 +19,19 @@ env:
   PLAYWRIGHT_VERSION: 1.63.0
 permissions:
   contents: read
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - name: Arduino-FOC-sim on its dev branch (dev branch of this repository only)
+        if: github.ref == 'refs/heads/dev' || github.base_ref == 'dev'
+        run: git -C ext/arduino-foc-sim fetch -q --depth=1 origin dev && git -C ext/arduino-foc-sim checkout -q FETCH_HEAD
       - name: SimpleFOC libraries at the pinned commits
         run: |
           set -e
@@ -44,10 +52,7 @@ jobs:
           version: ${{ env.EMSDK_VERSION }}
           actions-cache-folder: emsdk-cache
       - name: WebAssembly builds
-        run: |
-          set -e
-          for s in hall encoder magnetic sensorless; do ./build.sh $RUNNER_TEMP/foc $RUNNER_TEMP/drv $s web; done
-          ls -l web
+        run: for s in hall encoder magnetic sensorless; do ./build.sh $RUNNER_TEMP/foc $RUNNER_TEMP/drv $s web; done
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -56,12 +61,60 @@ jobs:
           npm install --no-save --no-package-lock playwright@${{ env.PLAYWRIGHT_VERSION }}
           npx playwright install --with-deps chromium
           node test/page_test.js web
-      - uses: actions/upload-pages-artifact@v3
+
+  site:
+    # both branches, whichever was pushed (the other one is rebuilt as it is on GitHub)
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        branch: [main, dev]
+    steps:
+      - name: Branch exists
+        id: has
+        run: |
+          if git ls-remote --exit-code --heads "https://github.com/${{ github.repository }}" ${{ matrix.branch }} >/dev/null
+          then echo "yes=1" >> $GITHUB_OUTPUT; else echo "::notice::no ${{ matrix.branch }} branch: not published"; fi
+      - uses: actions/checkout@v4
+        if: steps.has.outputs.yes
         with:
+          ref: ${{ matrix.branch }}
+          submodules: true
+      - name: Arduino-FOC-sim on its dev branch
+        if: steps.has.outputs.yes && matrix.branch == 'dev'
+        run: git -C ext/arduino-foc-sim fetch -q --depth=1 origin dev && git -C ext/arduino-foc-sim checkout -q FETCH_HEAD
+      - name: SimpleFOC libraries at the pinned commits of that branch
+        if: steps.has.outputs.yes
+        run: |
+          set -e
+          # the branch's own pins (its workflow file), the defaults of this run otherwise
+          pin() { sed -n "s/^  $1: *//p" .github/workflows/pages.yml | head -1; }
+          FOC=$(pin FOC_REF); DRV=$(pin DRV_REF)
+          get() { git init -q "$1"; git -C "$1" fetch -q --depth=1 "https://github.com/$2" "$3"; git -C "$1" checkout -q FETCH_HEAD; }
+          get $RUNNER_TEMP/foc $FOC_REPO ${FOC:-$FOC_REF}
+          get $RUNNER_TEMP/drv $DRV_REPO ${DRV:-$DRV_REF}
+      - uses: mymindstorm/setup-emsdk@v14
+        if: steps.has.outputs.yes
+        with:
+          version: ${{ env.EMSDK_VERSION }}
+          actions-cache-folder: emsdk-cache
+      - name: WebAssembly builds
+        if: steps.has.outputs.yes
+        run: |
+          set -e
+          for s in hall encoder magnetic sensorless; do ./build.sh $RUNNER_TEMP/foc $RUNNER_TEMP/drv $s web; done
+          # where the page was built from, shown in the page source
+          echo "<!-- ${{ github.repository }} ${{ matrix.branch }} $(git rev-parse --short HEAD), Arduino-FOC-sim $(git -C ext/arduino-foc-sim describe --tags --always) -->" >> web/index.html
+      - uses: actions/upload-artifact@v4
+        if: steps.has.outputs.yes
+        with:
+          name: web-${{ matrix.branch }}
           path: web
+          retention-days: 1
+
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    needs: site
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -70,5 +123,19 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-main
+          path: site
+        continue-on-error: true   # no main branch yet
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dev
+          path: site/dev
+        continue-on-error: true   # no dev branch yet
+      - run: ls -lR site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4

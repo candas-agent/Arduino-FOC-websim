@@ -1,4 +1,4 @@
-# Arduino-FOC-WebSim
+# Arduino-FOC-websim
 
 **A virtual SimpleFOC bench in the browser.** A real SimpleFOC firmware (the official
 [Arduino-FOC](https://github.com/simplefoc/Arduino-FOC) `dev` branch and two classes of
@@ -10,6 +10,15 @@ speed and angle of the model next to what the firmware believes.
 The motor and power stage model comes from [Arduino-FOC-sim](https://github.com/candas-agent/Arduino-FOC-sim)
 (submodule `ext/arduino-foc-sim`), the regression test suite of SimpleFOC: the same model runs the library's own
 examples there.
+
+## Branches and pages
+
+| Branch | Page | Arduino-FOC-sim (submodule) |
+|---|---|---|
+| `main` | https://candas-agent.github.io/Arduino-FOC-websim/ | pinned on a release tag |
+| `dev` | https://candas-agent.github.io/Arduino-FOC-websim/dev/ | its `dev` branch, latest commit at each build |
+
+One workflow builds both branches into the same GitHub Pages site whenever either of them is pushed.
 
 ## Sensors
 
@@ -51,12 +60,12 @@ is the library unchanged. It is a model: it shows how the control code behaves, 
 | `ext/arduino-foc-sim/` | submodule: the motor and power stage model (`sim/model/plant.cpp`) |
 | `web/index.html` | the page (one file, no framework) |
 | `test/` | `page_test.js` (page in headless Chromium), `smoke.txt` (native smoke test) |
-| `.github/workflows/pages.yml` | builds, tests, publishes the page on GitHub Pages |
+| `.github/workflows/pages.yml` | builds and tests every push; publishes `main` and `dev` on GitHub Pages |
 
 ## Build and run
 
 ```sh
-git clone --recursive https://github.com/candas-agent/Arduino-FOC-WebSim
+git clone --recursive https://github.com/candas-agent/Arduino-FOC-websim
 git clone https://github.com/simplefoc/Arduino-FOC        # any version, dev by default
 git clone https://github.com/simplefoc/Arduino-FOC-drivers
 
