@@ -1,6 +1,7 @@
 # Builds the bench firmware (native + WebAssembly), tests it, and publishes the page on GitHub Pages.
 # - test: every push and pull request: native builds + smoke test, WebAssembly builds + page test in headless Chromium.
-# - site: a push to main or dev (or a manual run) rebuilds BOTH branches into one site:
+# - site: a push to main (or a manual run on main) rebuilds BOTH branches into one site; a push to dev, once
+#   tested, starts that run on main (GitHub Pages deploys from main only):
 #     main -> https://<owner>.github.io/<repo>/       (submodule pinned on an Arduino-FOC-sim release)
 #     dev  -> https://<owner>.github.io/<repo>/dev/   (Arduino-FOC-sim followed on its dev branch)
 #   (repository Settings > Pages > Source: GitHub Actions)
@@ -64,7 +65,7 @@ jobs:
 
   site:
     # both branches, whichever was pushed (the other one is rebuilt as it is on GitHub)
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-latest
     strategy:
@@ -112,6 +113,18 @@ jobs:
           name: web-${{ matrix.branch }}
           path: web
           retention-days: 1
+
+  publish-dev:
+    # dev is published by the main branch's run (the github-pages environment deploys from main)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run pages.yml --repo ${{ github.repository }} --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   deploy:
     needs: site

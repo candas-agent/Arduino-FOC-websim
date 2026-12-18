@@ -44,7 +44,7 @@ The published page uses the commits pinned in `pages.yml` (`FOC_REF`, `DRV_REF`)
 | `main` | the root of the site | the submodule commit, pinned on a release tag |
 | `dev` | `/dev/` | its `dev` branch, fetched at each build |
 
-A push to either branch runs the tests, then rebuilds both branches and publishes them together on GitHub Pages
+A push to either branch runs the tests; then the run on `main` rebuilds both branches and publishes them together on GitHub Pages (a push to `dev` starts that run, since Pages deploys from `main` only)
 (repository Settings > Pages > Source: GitHub Actions). Pull requests are built and tested, not published.
 
 ## Adding a sensor
