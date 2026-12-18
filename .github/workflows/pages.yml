@@ -1,0 +1,74 @@
+# Builds the bench firmware (native + WebAssembly), tests it, and publishes the page on GitHub Pages.
+# Every push and pull request: native builds + smoke test, WebAssembly builds + page test in headless Chromium.
+# Push to main (or a manual run): the page (web/) is published on GitHub Pages
+# (repository Settings > Pages > Source: GitHub Actions).
+name: pages
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+env:
+  # SimpleFOC library compiled into the page: official dev branches, pinned
+  FOC_REPO: simplefoc/Arduino-FOC
+  FOC_REF: ae7b3add93b7ddb863cbb21ed31aae44330ae216
+  DRV_REPO: simplefoc/Arduino-FOC-drivers
+  DRV_REF: 1f67e02e685118fff8442669157e21a4aee13b5c
+  EMSDK_VERSION: 7.0.5
+  PLAYWRIGHT_VERSION: 1.63.0
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: SimpleFOC libraries at the pinned commits
+        run: |
+          set -e
+          get() { git init -q "$1"; git -C "$1" fetch -q --depth=1 "https://github.com/$2" "$3"; git -C "$1" checkout -q FETCH_HEAD; }
+          get $RUNNER_TEMP/foc $FOC_REPO $FOC_REF
+          get $RUNNER_TEMP/drv $DRV_REPO $DRV_REF
+      - name: Native builds and smoke test
+        run: |
+          set -e
+          for s in hall encoder magnetic sensorless; do ./build.sh $RUNNER_TEMP/foc $RUNNER_TEMP/drv $s; done
+          ./simfw_hall script=test/smoke.txt | tee smoke.out
+          # the three safety cuts of the script, in order, and no other cut
+          got=$(grep -o 'MOTOR DISABLED: .*' smoke.out | tr '\n' '|')
+          want='MOTOR DISABLED: overcurrent|MOTOR DISABLED: heartbeat lost|MOTOR DISABLED: run timeout|'
+          [ "$got" = "$want" ] || { echo "::error::safety cuts: got '$got', want '$want'"; exit 1; }
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: ${{ env.EMSDK_VERSION }}
+          actions-cache-folder: emsdk-cache
+      - name: WebAssembly builds
+        run: |
+          set -e
+          for s in hall encoder magnetic sensorless; do ./build.sh $RUNNER_TEMP/foc $RUNNER_TEMP/drv $s web; done
+          ls -l web
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Page test (headless Chromium)
+        run: |
+          npm install --no-save --no-package-lock playwright@${{ env.PLAYWRIGHT_VERSION }}
+          npx playwright install --with-deps chromium
+          node test/page_test.js web
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

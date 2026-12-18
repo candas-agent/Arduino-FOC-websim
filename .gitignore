@@ -1,0 +1,5 @@
+obj/
+/simfw_*
+web/simfw_*.js
+node_modules/
+*.out

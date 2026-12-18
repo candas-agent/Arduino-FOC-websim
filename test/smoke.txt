@@ -1,0 +1,50 @@
+# Smoke test of the native firmware: calibration, open loop, closed loop on the halls, safety cuts
+DC1.5
+# DC only measures: set the value
+D0.576
+# open loop voltage 1.2 V at 0.5 rad/s with the measured compensation, equal amplitude
+DB1.2
+DE1
+MC3
+MT0
+M0.5
+ME1
+@3
+?
+ME0
+# closed loop velocity on the halls, foc_current (forced on the board; MT0 / MT1 allowed in the simulator)
+MT2
+MC1
+M2
+ME1
+@3
+?
+M5
+@2
+?
+ME0
+# overcurrent cut: static vector 3 V open loop (~4.5 A)
+D0
+DE0
+MC4
+MT0
+DB3
+M0
+ME1
+@0.2
+?
+XC
+# heartbeat lost: XH1 then no command for 2 s
+DB0.6
+MC3
+M0.5
+XH1
+ME1
+@3
+XH0
+XC
+# run timeout: 2 s
+XT2
+ME1
+@3
+XT30

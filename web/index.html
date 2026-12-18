@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SimpleFOC Virtual Bench</title>
+<meta name="claude:search" content="Virtual SimpleFOC bench in the browser, laid out like SimpleFOC Studio: the bench firmware compiled to WebAssembly drives a simulated motor and power stage whose parameters are set in the page (hall, encoder or sensorless). Digital read out, control loop and torque modes, real-time graph with true and measured values, PID configuration, limits, jogging, command line and custom commands, plus tabs for the real motor, mechanics, power stage, PWM, current sense and position sensor, and a 2D cross-section of the motor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a bench instrument, dense and exact
+   IDEA SimpleFOC Studio's form view, with the simulated hardware beside it
+   PICTURE the motor cross-section next to the real-time graph
+   COLOUR pale pink ground, ink, teal = true motor state, claret = what the firmware measures; one hue per signal
+   TYPE Libre Franklin 800 titles, Libre Franklin text, monospace read-out
+   LAYOUT laptop: Studio rows (read-out / modes / device, graph + motor, configuration / controls / command line); phone (< 700 px):
+   read-out, enable / target bar and graph fixed at the top, panes Control / Firmware / Hardware / Console from a bottom tab bar */
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--panel:light-dark(#fff3ef,#261c18);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#6d5f5a,#b3a39c);--rule:light-dark(#e8c3b8,#43332d);--true:light-dark(#0d7680,#3fb8c2);--meas:light-dark(#990f3d,#ff7aa2);--warn:light-dark(#b3261e,#ff8a80);--ochre:light-dark(#a6741a,#e0b050);--steel:light-dark(#c9bcb7,#5d4f4a);--iron:light-dark(#8f817c,#3c312d);--rubber:light-dark(#2b2523,#0c0908)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{--c-vq:light-dark(#1f5fbf,#6fa8ff);--c-vd:light-dark(#6a3fb5,#b48cff);--c-cq:light-dark(#a87400,#f2c94c);--c-cd:light-dark(#8d4b25,#d9925f);--c-vel:light-dark(#d9661f,#ffa45c);--c-ang:light-dark(#1f8a4c,#5fd394);--c-vb:light-dark(#b0233f,#ff7a93);--c-is:light-dark(#4b5563,#aab4c3);--c-ia:light-dark(#0f7c86,#4fd1db);--c-hall:light-dark(#3d4fd6,#9aa6ff)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.band{padding:14px max(3vw,16px)}
+h1{font-weight:800;font-size:clamp(26px,3.2vw,38px);line-height:1.05;letter-spacing:-.02em;margin:0}
+.top{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between}
+.info{width:28px;height:28px;min-height:28px;padding:0;border-radius:50%;font:italic 700 16px/1 Georgia,serif;display:inline-flex;align-items:center;justify-content:center}
+dialog{max-width:min(760px,92vw);border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);padding:20px 24px;font-size:14px;line-height:1.5}
+dialog::backdrop{background:rgba(0,0,0,.35)}dialog h2{margin:0 0 8px;font-size:20px}dialog h3{margin:14px 0 4px;font-size:15px}dialog ul{margin:0;padding-left:20px}dialog li{margin:3px 0}
+.figs{display:flex;flex-wrap:wrap;gap:6px 22px}
+.fg b{display:block;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fg span{font-size:13px;color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:10px 12px 12px;margin:0;min-width:0}
+legend{font-weight:600;font-size:14px;padding:0 4px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+button,select,input{font:inherit;font-size:15px;color:var(--ink)}
+button{min-height:40px;padding:6px 12px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--true);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.run{background:var(--meas);border-color:var(--meas);color:#fff}
+select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);width:100%}
+.s1{display:flex;flex-wrap:wrap;gap:12px}.s1>*{flex:1 1 auto;min-width:0}.s1>:last-child{flex:100 1 auto}
+.tgt{flex-wrap:nowrap;gap:8px}.tgt input{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);text-align:right;font-variant-numeric:tabular-nums}
+#stg{width:6.5em;font-size:16px;font-weight:600}#sinc{width:3.5em}.tgt label{font-size:13px;color:var(--mute);white-space:nowrap}.tgt input.dirty{border-color:var(--meas)}
+.pop{position:fixed;z-index:7;width:19em;max-width:calc(100vw - 16px);background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.pop h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;align-items:center}.pop h3 button{min-height:28px;padding:0 8px}
+#lim .kv>span.act{font-weight:700}#lim .kv>span.act::before{content:'▸ ';color:var(--meas)}#lim .kv input.act{border-color:var(--ink)}
+.pop .note{margin:8px 0 0}button[aria-expanded=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#tun{width:32em}.pt{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr)) minmax(0,1.4fr);gap:4px 6px;align-items:center;font-size:13px}.pt>b{font-weight:600;color:var(--mute);text-align:center}
+.pt input{min-height:34px;padding:2px 4px;font-size:13px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);text-align:right;font-variant-numeric:tabular-nums;width:100%;min-width:0}.pt input.dirty{border-color:var(--meas)}
+#pload{width:24em}#pload label.sl{grid-template-columns:6em minmax(0,1fr) 5.4em}
+.selg{display:flex;gap:4px;min-width:0}.gear{display:none}
+#sheet{overflow:auto}#sheet #mtn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;cursor:pointer}#sheet #mtn.open{display:block}#sheet #cfgC{border:0;padding:0;margin:0;box-shadow:none;background:none}#sheet #cfgL{display:none}
+body.phone .gear{display:block;flex:none;min-height:36px;width:28px;padding:0}
+body.phone #slt{display:grid;flex-wrap:nowrap;grid-template-columns:1fr 1fr;gap:4px}body.phone #slt button{min-height:36px;font-size:14px;padding:2px 4px}
+body.phone .pop{left:0!important;right:0;top:auto!important;bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom));width:auto;max-width:none;max-height:50vh;overflow:auto;border-radius:8px 8px 0 0}body.phone #tun,body.phone #pload{width:auto}body.phone .pt{gap:4px}body.phone .pt input{padding:2px 3px}
+.jog{display:inline-flex;gap:4px}.jog button{padding:4px 8px}
+.s2{margin-top:12px}
+.s3{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.2fr);gap:12px;margin-top:12px}
+.col{display:grid;gap:12px;align-content:start}
+.dro{display:flex;flex-wrap:wrap;gap:6px 16px}
+.dro div{display:flex;flex-direction:column}.dro span{font-size:13px;color:var(--mute)}
+.dro b{font:800 22px/1.1 ui-monospace,Menlo,Consolas,monospace;color:var(--meas);font-variant-numeric:tabular-nums;min-width:5.5ch}
+.dro b.tru{color:var(--ink);min-width:4ch}.dro i{font:normal 12px/1.2 ui-monospace,Menlo,Consolas,monospace;color:var(--mute);white-space:nowrap}
+.ctl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;font-size:14px}.ctl select{min-height:32px;padding:2px 6px}
+.stat{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,8.5em);gap:6px 10px;align-items:center;font-size:14px}
+.kv input{min-height:36px;padding:4px 8px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);text-align:right;font-variant-numeric:tabular-nums;width:100%}
+.kv input.dirty{border-color:var(--meas)}
+.cv{position:relative;height:min(50vh,430px);min-height:240px}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%}
+.gwrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;position:relative}
+#ssig{display:flex;flex-direction:column;max-height:min(50vh,430px);overflow-y:auto;min-width:11em}
+.sig label{display:grid;grid-template-columns:auto 16px auto minmax(4em,1fr);column-gap:6px;align-items:center;font-size:14px;min-height:30px;cursor:pointer}
+.sig small.st{grid-column:3/5;justify-self:end;font:12px/1.1 ui-monospace,Menlo,Consolas,monospace;color:var(--mute);margin:-5px 0 3px}.sig small.st:empty{display:none}
+#spick{display:none}
+.sig i{display:inline-block;width:16px;height:3px;border-radius:2px}
+.sig i.dash{height:7px;opacity:.45}
+.sig .sv{font:600 13px ui-monospace,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--ink);text-align:right}
+.tabs{margin-bottom:8px}.tabs button{min-height:36px;padding:4px 10px}
+#motor,#mech{height:min(50vh,430px);min-height:240px;max-width:100%;aspect-ratio:1;display:block;margin:0 auto}
+#vmot{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:start}
+#vmot>svg{grid-column:1;grid-row:1;justify-self:center}
+/* polar views (button in the middle of the cross-section and of the vectors): the drawing shrinks and rings of speed /
+   iq / id appear around it, on the wheel turn (cross-section) or on the electrical turn (vectors) */
+.pwrap{grid-column:1;grid-row:1;justify-self:center;position:relative;max-width:100%}.pwrap[hidden]{display:none}
+#mwh,#vwh{transition:transform .6s ease,opacity .6s ease;transform-origin:150px 150px}.pwrap.pol #mwh,.pwrap.pol #vwh{transform:scale(.45);opacity:.6}
+#mpol,#vpol{transition:opacity .6s ease;opacity:0}.pwrap.pol #mpol,.pwrap.pol #vpol{opacity:1}
+/* polar button: top of the legend column, the legends under it */
+#vmot>.pbtn{grid-column:2;grid-row:1;align-self:start;justify-self:start;margin-left:19px;min-height:32px;padding:2px 10px 2px 6px;display:flex;align-items:center;gap:6px}
+#vmot>.pbtn[hidden]{display:none}#vmot>#legm,#vmot>#legv,#vmot>#legp{margin-top:42px}body.phone #vmot>.pbtn{margin-left:0;padding:2px 6px}.pbtn svg{width:22px;height:22px;flex:none}
+.pbtn.on{border-color:var(--meas);opacity:1}
+#mech text.mu,#motor text.mu{fill:var(--mute);font-weight:400}
+/* polar legend: right of the drawing like the other legends, one short row per ring */
+#vmot>#legp small{display:inline;padding:0;margin:0;max-width:none;white-space:nowrap}
+#legp button{margin:6px 0 0 19px;min-height:30px;align-self:flex-start}body.phone #legp button{margin-left:0}#vmot>.note{grid-column:1/-1;text-align:center}
+/* legend column of the motor and vector views: the rows of the signal list (#ssig) */
+#vmot>.leg{grid-column:2;grid-row:1;display:flex;flex-direction:column;flex-wrap:nowrap;gap:0;margin:0;min-width:11em;font-size:14px;color:var(--ink)}
+#vmot>.leg>span{display:grid;grid-template-columns:16px auto;column-gap:6px;align-items:center;min-height:30px;white-space:nowrap;padding-left:19px}  /* 19 px: the checkbox column of the signal list */
+#vmot>.leg>span>i{width:16px;height:3px;margin:0;border-radius:2px}
+#vmot>.leg small{font-size:12px;line-height:1.25;color:var(--mute);margin-top:4px;max-width:11em;padding-left:19px}
+#vmot>#hbfz{grid-column:1/-1;grid-row:2;justify-self:end;margin-top:4px}
+#vmot>#hb{grid-column:1/-1;width:100%;max-width:900px;height:auto;aspect-ratio:680/340}
+#hb text{font:600 11px "Libre Franklin",sans-serif;fill:var(--ink)}#hb .mu{fill:var(--mute);font-weight:400}
+#motor text,#mech text{font:600 12px "Libre Franklin",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:6px}
+.leg i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
+label.sl{display:grid;grid-template-columns:9em minmax(0,1fr) 5.4em;gap:8px;align-items:center;font-size:14px}
+.ph{margin:-2px 0 6px;font-size:12.5px;color:var(--mute)}
+label.sl span[title]{cursor:help}
+label.sl output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--meas);height:28px}
+.sl-list{display:grid;gap:6px}
+.banner{display:none;margin-top:12px;padding:8px 10px;border-radius:5px;background:var(--warn);color:#fff;font-weight:600;align-items:center;gap:10px;flex-wrap:wrap}
+.banner.show{display:flex}
+.banner button{background:#fff;color:#1a1817;border:0}
+#log{height:220px;overflow:auto;margin:0;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--rule);border-radius:5px;padding:8px}
+#log .c{color:var(--meas);font-weight:600}
+#cmd,.cc input{width:100%;min-height:40px;font-size:15px;padding:6px 10px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);font-family:ui-monospace,Menlo,Consolas,monospace}
+#cmd{margin-top:8px}
+.cc{display:grid;gap:4px}
+.cc .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}
+.cc .it button:first-child{text-align:left;display:flex;justify-content:space-between;gap:8px}
+.cc .it code{color:var(--mute);font-size:13px;overflow-wrap:anywhere;min-width:0;text-align:right}
+.cc .add{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,7em) auto;gap:4px;margin-top:4px}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.cbar{justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid var(--rule)}
+.cbar .note{margin:0;flex:1 1 12em}
+#load{padding:40px max(3vw,16px);font-weight:600}
+.psu{display:flex;flex-direction:column}.psu em{font:normal 700 11px/1 ui-monospace,Menlo,Consolas,monospace;padding:1px 4px;border-radius:3px;background:var(--true);color:#fff}
+.psu em.cc{background:var(--warn)}
+.dro .pgrid{display:grid;grid-template-columns:auto 26px 26px auto;column-gap:3px;row-gap:2px;align-items:center}
+.dro .pgrid>i{font-style:normal;color:var(--ink);font-size:13px}.pgrid i.set,.pgrid b.set{color:var(--warn)}
+.pgrid button[data-ps]{min-height:22px;height:22px;padding:0;font:700 15px/1 ui-monospace,Menlo,Consolas,monospace;touch-action:manipulation}
+#pon{grid-column:4;grid-row:1/3;margin-left:5px;min-height:0;height:100%;padding:0 8px;font:700 12px/1 ui-monospace,Menlo,Consolas,monospace}#pon:not(.run){background:var(--bg);color:var(--mute)}
+body.off .cv,body.off #vmot,body.off #ssig .sv{opacity:.35}
+.s1 .psu [data-t=sPsu]{display:none}
+@media(max-width:1100px){.s3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.s3>.cli{grid-column:1/-1}}
+@media(max-width:640px){.s3{grid-template-columns:minmax(0,1fr)}.fg b{font-size:18px}}
+/* phone (body.phone, set by the script under 700 px): read-out, target bar and graph stay at the top; the rest in
+   panes chosen with the tab bar at the bottom, so a setting and its effect are on the same screen */
+#ptop,#ppanes,#pnav,#pbar,#pmore{display:none}
+body.phone{padding-bottom:12px}#mini{display:none}body.phone #mini:not([hidden]){display:flex;flex-direction:column;gap:6px;margin-top:6px;overflow:hidden}
+#minilog{flex:1 1 auto;min-height:0;overflow:hidden;margin:0;padding:6px 8px;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;background:var(--panel);border:1px solid var(--rule);border-radius:6px;white-space:pre-wrap;word-break:break-word}
+#minicmd{flex:none;min-height:36px;text-align:left;color:var(--mute);display:flex;justify-content:space-between}body.phone.mini #scon{display:none}body.phone #ppanes{display:none!important}#scon{display:none}body.phone #scon{display:inline-block;width:auto;padding:0 8px}#sheet .cli{display:grid;gap:10px}#sheet #log{height:28vh}
+body.phone .top{padding:6px 8px 4px;gap:8px;flex-wrap:nowrap;align-items:center}body.phone .top>.row{flex-wrap:nowrap;gap:6px!important}body.phone h1{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.phone .top>.row:first-child{flex:1 1 auto;min-width:0}body.phone .top>.row:last-child{flex:none}
+@media(max-width:370px){body.phone .tgt label>span{display:none}body.phone #pbar #stg{width:3.8em}body.phone #pen{min-width:0}body.phone #pbar .jog button{min-width:34px;padding:4px 6px}}
+body.phone .info{width:24px;height:24px;min-height:24px;font-size:14px}body.phone #stat{font-size:12px;white-space:nowrap}body.phone #srst{min-height:32px;padding:2px 10px;font-size:14px}body.phone .s1,body.phone .s3,body.phone .s2{display:none}
+body.phone #app{padding:0 8px}
+body.phone #ptop{display:block;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 4px;box-shadow:0 6px 8px -8px rgba(0,0,0,.35)}
+body.phone #ptop .card{padding:6px 8px 8px}body.phone #ptop legend{display:none}
+body.phone .dro{flex-wrap:nowrap;justify-content:space-between;gap:4px}
+body.phone .dro b{font-size:18px;min-width:0}body.phone .psu{flex-direction:row;align-items:center;gap:6px}body.phone .dro .pgrid{grid-template-columns:auto 24px 24px auto 24px 24px auto;flex:1 1 auto;justify-content:space-between}
+body.phone .dro .pgrid>i{grid-column:4;grid-row:1;font-size:14px;margin-left:6px}body.phone .pgrid button[data-ps=isrc][data-d="-1"]{grid-column:5;grid-row:1}body.phone .pgrid button[data-ps=isrc][data-d="1"]{grid-column:6;grid-row:1}
+body.phone #pon{grid-column:7;grid-row:1;height:28px;margin-left:6px}body.phone #pset{grid-column:8;grid-row:1;height:28px;min-height:28px;width:28px;margin-left:4px}body.phone .psu>span{display:flex;flex-direction:column;align-items:flex-start;font-size:12px;gap:1px}body.phone #dB{font-size:16px}body.phone #pon{padding:0 5px}body.phone .dro span{font-size:12px}body.phone .dro i{font-size:11px}
+body.phone #pbar{display:flex;gap:6px;align-items:center;margin:5px 0;flex-wrap:nowrap}body.phone #pbar button,body.phone #pbar input{min-height:36px}
+body.phone #pbar .tgt{gap:4px;flex:1 1 auto;justify-content:flex-end}body.phone #pbar #stg{width:4.8em}
+body.phone #pbar .jog button[data-j="-2"],body.phone #pbar .jog button[data-j="2"]{display:none}
+body.phone #pbar .jog button{min-width:38px}body.phone #pbar #sinc{width:3em}
+body.phone #pen{min-width:5.2em}body.phone #sen{display:none}
+body.phone #ptop>.ctl{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:5px}body.phone #ptop>.ctl>span{display:none}body.phone #ptop>.ctl select{min-height:36px;font-size:14px;padding:2px 4px}
+body.phone #mfs{margin-top:0}body.phone #mfs .tabs{margin-bottom:4px;flex-wrap:nowrap}
+body.phone #mfs .tabs button{min-height:32px;padding:2px 8px;font-size:13px}body.phone #views{flex-wrap:nowrap}body.phone #mfs #views button{padding:2px 6px}
+body.phone #vol{display:none}body.phone #mfs .tabs>.row{flex:none}body.phone #pmore{display:inline-block}
+body.phone .cv{height:calc(24vh + 30px);min-height:180px}
+body.phone #vmot{column-gap:6px}body.phone #vmot>.leg{min-width:0;width:7.6em;font-size:13px}body.phone #vmot>.leg>span{grid-template-columns:16px minmax(0,1fr);column-gap:4px;min-height:26px;padding-left:0;white-space:normal;line-height:1.15}body.phone #vmot>.leg small{max-width:7.6em;padding-left:0}
+body.phone #motor,body.phone #mech{height:max(180px,calc(24vh + 30px));width:max(180px,calc(24vh + 30px));max-width:100%;min-height:0;margin:0}
+body.phone .gwrap{gap:6px}body.phone #ssig{min-width:0;width:7.6em;max-height:max(180px,calc(24vh + 30px))}
+body.phone #ssig label{grid-template-columns:16px auto minmax(0,1fr);column-gap:4px;font-size:13px;min-height:26px}body.phone #ssig label input{display:none}
+body.phone #ssig:not(.pick) label:has(input:not(:checked)){display:none}body.phone #ssig small.st{grid-column:2/4}
+body.phone #spick{display:block;min-height:28px;padding:0 6px;margin-top:4px;font-size:13px}
+body.phone #ssig.pick{position:absolute;right:0;top:0;z-index:4;width:12em;background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:6px;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+body.phone #ssig.pick label{grid-template-columns:auto 16px auto minmax(0,1fr)}body.phone #ssig.pick small.st{grid-column:3/5}body.phone #ssig.pick label input{display:block}
+body.phone #gctl{display:none}body.phone #gctl.open{display:flex}
+body.phone #vmot .note{display:none}
+body.phone #ppanes{display:block;padding-top:8px}body.phone #ppanes>section{display:grid;gap:10px}
+body.phone #log{height:180px}
+body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--panel);border-top:1px solid var(--rule);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+#pnav button{border:0;background:none;min-height:50px;font-size:14px;font-weight:600;color:var(--mute);border-radius:6px}
+#pnav button.on{color:var(--ink);background:var(--bg)}
+</style>
+</head>
+<body>
+<div class="band top">
+  <div class="row" style="align-items:center;gap:10px"><h1 data-t="title">SimpleFOC virtual bench</h1>
+    <button id="info" class="info" aria-label="What this tool does and does not do" aria-haspopup="dialog">i</button></div>
+  <div class="row"><span id="stat" class="stat"></span><button id="srst" data-t="rst" title="Restart the firmware (motor M)">Restart</button></div>
+</div>
+<div id="load" data-t="load">Loading the firmware…</div>
+<div class="band" id="app" hidden style="padding-top:0">
+  <div id="ptop"><div id="pbar"><button id="pen">Enable</button></div></div>
+  <div id="mini" hidden><pre id="minilog" aria-label="Firmware output (last lines)"></pre><button id="minicmd">Command… <span>&gt;_</span></button></div>
+  <div id="ppanes"><section data-p="ctl"></section><section data-p="cfg"></section><section data-p="con"></section></div>
+  <div class="s1">
+    <fieldset class="card"><legend data-t="sDro">Lab supply</legend><div class="dro">
+      <div class="psu"><span><span data-t="sPsu">Supply</span> <em id="pcv">CV</em></span><div class="pgrid">
+        <b id="dB" class="tru">0</b><button data-ps="vbus" data-d="-1" aria-label="Lower the voltage">−</button><button data-ps="vbus" data-d="1" aria-label="Raise the voltage">+</button>
+        <button id="pon" class="run" aria-pressed="true" aria-label="Supply output on / off">ON</button><button id="pset" class="gear" data-sheet="supply" aria-expanded="false" aria-label="Supply settings">⚙</button>
+        <i id="dI">0 A</i><button data-ps="isrc" data-d="-1" aria-label="Lower the current limit">−</button><button data-ps="isrc" data-d="1" aria-label="Raise the current limit">+</button></div></div></div></fieldset>
+    <fieldset class="card"><legend data-t="sCtl">Control</legend><div class="ctl">
+      <span data-t="sBoard">Board</span><div class="selg"><select id="sboard" aria-label="Board"></select><button class="gear" data-sheet="board" aria-expanded="false" aria-label="Board settings">⚙</button></div>
+      <span data-t="sMotor">Motor</span><div class="selg"><select id="smotor" aria-label="Motor"></select><button class="gear" data-sheet="motor" aria-expanded="false" aria-label="Motor settings">⚙</button></div>
+      <span data-t="sSens">Sensor</span><div class="selg"><select id="ssens" aria-label="Sensor"></select><button class="gear" data-sheet="sensor" aria-expanded="false" aria-label="Sensor settings">⚙</button></div>
+      <span data-t="sMc">Control loop</span><select id="smc" aria-label="Control loop"></select>
+      <span data-t="sMt">Torque</span><select id="smt" aria-label="Torque"></select></div></fieldset>
+    <fieldset class="card"><legend data-t="sJog">Target</legend><div class="row tgt">
+      <input id="stg" data-g="2" data-c="M" inputmode="decimal" autocomplete="off" aria-label="Target">
+      <span class="jog"><button data-j="-2" aria-label="Fast reverse">◀◀</button><button data-j="-1" aria-label="Reverse">◀</button><button data-j="0" aria-label="Stop">■</button><button data-j="1" aria-label="Forward">▶</button><button data-j="2" aria-label="Fast forward">▶▶</button></span>
+      <label><span data-t="sInc">Step</span> <input id="sinc" value="1" inputmode="decimal" autocomplete="off"></label>
+      <div class="row" id="slt"><button id="slim" aria-expanded="false" aria-controls="lim" title="Current, velocity and voltage limits, safety cuts">Limits</button><button id="stun" aria-expanded="false" aria-controls="tun" title="PID of the active control loops">Tuning</button></div></div></fieldset>
+  </div>
+  <div id="lim" class="pop" role="dialog" aria-labelledby="limT" hidden><h3><span id="limT">Limits</span><button class="popx" aria-label="Close">✕</button></h3>
+    <div class="kv">
+      <span data-l="c">Current limit [A]</span><input data-g="29" data-c="MLC" data-l="c" inputmode="decimal" autocomplete="off" aria-label="Current limit">
+      <span data-l="v">Velocity limit [rad/s]</span><input data-g="30" data-c="MLV" data-l="v" inputmode="decimal" autocomplete="off" aria-label="Velocity limit">
+      <span data-l="u">Voltage limit [V]</span><input data-g="31" data-c="MLU" data-l="u" inputmode="decimal" autocomplete="off" aria-label="Voltage limit">
+      <span>Overspeed cut [rad/s]</span><input data-g="46" data-c="XS" inputmode="decimal" autocomplete="off" aria-label="Overspeed cut">
+      <span>Overcurrent cut [A]</span><input data-g="47" data-c="XI" inputmode="decimal" autocomplete="off" aria-label="Overcurrent cut"></div>
+    <p class="note" id="limn"></p></div>
+  <div id="tun" class="pop" role="dialog" aria-labelledby="tunT" hidden><h3><span id="tunT">Tuning</span><button class="popx" aria-label="Close">✕</button></h3>
+    <div id="tunb"></div><p class="note" id="tunn"></p></div>
+  <div id="pload" class="pop" role="dialog" aria-labelledby="ldT" hidden><h3><span id="ldT">Load</span><button class="popx" aria-label="Close">✕</button></h3>
+    <label class="sl"><span>Load torque</span><input type="range" id="ldr" min="0" max="0.4" step="0.01" aria-label="Load torque"><output id="ldo"></output></label>
+    <div class="row" style="margin-top:8px"><button id="ld0">No load</button></div>
+    <p class="note">A brake opposing the motion, as a hand on the wheel. Friction, inertia and cogging: Mechanics tab.</p></div>
+  <div id="sheet" class="pop" role="dialog" aria-labelledby="sheetT" hidden><h3><span id="sheetT"></span><button class="popx" aria-label="Close">✕</button></h3><div id="sheetb"></div></div>
+  <div class="banner" id="ban" role="alert"><span id="bant"></span><button id="rearm" data-t="rearm">Re-arm</button></div>
+  <div class="s2">
+    <fieldset class="card" id="mfs"><legend data-t="mot">Motor (simulated)</legend>
+      <div class="row tabs"><span class="row" id="views"><button data-v="mech" data-t="vMech">Cross-section</button><button data-v="graph" class="on" data-t="vGraph">Real-time monitor</button><button data-v="vec" data-t="vVec">Vectors</button><button data-v="hb" data-t="vHb">Half-bridges</button></span>
+        <span class="row" style="margin-left:auto"><button id="pmore" aria-label="Graph controls" aria-expanded="false">⋯</button><button id="sload" aria-expanded="false" aria-controls="pload" title="Load torque on the wheel">Load</button><button id="scon" class="gear" data-sheet="console" aria-expanded="false" aria-label="Console">&gt;_</button><button id="snd" aria-pressed="false">Sound off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.5" aria-label="Volume" style="width:80px"></span></div>
+      <div id="vgraph">
+      <div class="gwrap"><div class="cv"><canvas id="sg"></canvas></div><div class="sig" id="ssig"></div></div>
+      <div class="row" id="gctl" style="margin-top:4px"><button id="sstop" data-t="sStop">Stop</button><button id="spause" data-t="pause">Pause</button><button id="sall" data-t="sAll">View all</button>
+        <span style="font-size:13px;color:var(--mute);margin-left:8px" data-t="win">Window</span><span id="swins"></span>
+        <span style="font-size:13px;color:var(--mute);margin-left:8px" data-t="spd">Sim speed</span><span id="spds"></span></div>
+      </div>
+      <div id="vmot" hidden>
+      <div id="mwrap" class="pwrap"><svg id="mech" viewBox="0 0 300 300" role="img" aria-label="Hub motor cross-section"></svg></div>
+      <div id="vwrap" class="pwrap" hidden><svg id="motor" viewBox="0 0 300 300" role="img" aria-label="Motor in the electrical frame"><g id="vwh"></g><g id="vpol"></g></svg></div>
+      <svg id="hb" viewBox="0 0 680 340" role="img" aria-label="The three half-bridges over one PWM period" hidden></svg>
+      <button id="hbfz" aria-pressed="false" title="Keep this PWM period while the simulation runs on" hidden>❚❚ Freeze</button>
+      <button id="spol" class="pbtn" aria-pressed="false" title="Polar view: speed, iq and id against the wheel position (cross-section) or the electrical angle (vectors)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10.5"/><circle cx="12" cy="12" r="6.5" opacity=".6"/><circle cx="12" cy="12" r="2.5" opacity=".6"/><path d="M3.5 12c1.4-3.2 2.8-3.2 4.2 0s2.8 3.2 4.3 0 2.8-3.2 4.3 0 2.8 3.2 4.2 0" stroke-width="1.8"/></svg><span>Polar</span></button>
+      <div class="leg" id="legm"><span><i style="background:var(--meas)"></i><span data-t="lA">Coil A</span></span><span><i style="background:var(--true)"></i><span data-t="lB">Coil B</span></span><span><i style="background:var(--ochre)"></i><span data-t="lC">Coil C</span></span><span><i style="background:var(--ink)"></i><span data-t="lN">Magnet N</span></span><span><i style="background:var(--steel)"></i><span data-t="lS">Magnet S</span></span><small data-t="lBr">brighter = more current</small></div>
+      <div class="leg" id="legp" hidden></div>
+      <div class="leg" id="legv" hidden><span><i style="background:var(--true)"></i><span data-t="lI">Current</span></span><span><i style="background:var(--ink)"></i><span data-t="lU">Voltage</span></span><span><i style="background:var(--meas)"></i><span data-t="lF">Firmware angle</span></span><small data-t="lVt">current: true value</small></div>
+      <p class="note" id="mnote"></p>
+      </div>
+    </fieldset>
+  </div>
+  <div class="s3">
+    <fieldset class="card" id="cfgC"><legend id="cfgL">Configuration</legend>
+      <div class="row tabs" id="ctabs" role="tablist"></div>
+      <div id="cpid"><div class="kv">
+        <span data-t="sSel">Select PID</span><select id="spid"></select>
+        <span data-t="sP">Proportional gain</span><input data-f="P" inputmode="decimal" autocomplete="off">
+        <span data-t="sI">Integral gain</span><input data-f="I" inputmode="decimal" autocomplete="off">
+        <span data-t="sD">Derivative gain</span><input data-f="D" inputmode="decimal" autocomplete="off">
+        <span data-t="sR">Output ramp</span><input data-f="R" inputmode="decimal" autocomplete="off">
+        <span data-t="sL">Output limit</span><input data-f="L" inputmode="decimal" autocomplete="off">
+        <span data-t="sF">Low pass filter</span><input data-f="F" inputmode="decimal" autocomplete="off"></div>
+        <p class="note" data-t="pidn">Firmware values, sent with the Commander (MVP…, MQI…) and read back.</p></div>
+      <div id="cgen" hidden><div class="kv">
+        <span data-t="sMd">Motion downsample</span><input data-g="28" data-c="MCD" inputmode="decimal" autocomplete="off">
+        <span data-t="sCl">Current limit</span><input data-g="29" data-c="MLC" inputmode="decimal" autocomplete="off">
+        <span data-t="sVl">Velocity limit</span><input data-g="30" data-c="MLV" inputmode="decimal" autocomplete="off">
+        <span data-t="sUl">Voltage limit</span><input data-g="31" data-c="MLU" inputmode="decimal" autocomplete="off">
+        <span data-t="sOs">Overspeed cut [rad/s]</span><input data-g="46" data-c="XS" inputmode="decimal" autocomplete="off">
+        <span data-t="sOc">Overcurrent cut [A]</span><input data-g="47" data-c="XI" inputmode="decimal" autocomplete="off">
+        <span data-t="sDc">Dead-time comp. [V]</span><input data-g="41" data-c="D" inputmode="decimal" autocomplete="off">
+        <span data-t="sDt">Comp. threshold</span><input data-g="42" data-c="DT" inputmode="decimal" autocomplete="off"></div>
+        <p class="note" data-t="gsn">Firmware values (MCD, MLC, MLV, MLU, XS, XI, D, DT), sent with the Commander and read back. Overspeed and overcurrent cuts: 0 = off (both off in this page at the start-up). Library: official SimpleFOC dev, with its defects (XR1: plain SimpleFOC behaviour of the bench).</p></div>
+      <div id="cmodel" hidden>
+        <p class="note" id="mtn" style="margin:0 0 8px"></p>
+        <div class="sl-list" id="model"></div>
+        <div class="row" style="margin-top:10px"><button id="mcopy" data-t="mcopy">Copy to the firmware</button><button id="mreset" data-t="mreset">Defaults</button></div>
+        <p class="note" id="modn" data-t="modn"></p></div>
+      <div class="row cbar"><span id="mmod" class="note"></span><span class="row"><button id="mhelp">Show help</button><button id="mlink" data-t="mlink">Copy link</button><button id="mall" data-t="mall">Reset all</button></span></div>
+    </fieldset>
+    <div class="col">
+      <fieldset class="card"><legend data-t="sGc">General controls</legend><div class="row"><button id="sen">Enable</button><button id="szero" data-t="sZero">Sensor zero</button><button id="sztg" data-t="sZtg">Zero target</button><button id="slearn" hidden>Learn offsets (60 s)</button></div><p class="note" id="slearnn" hidden style="margin:6px 0 0"></p></fieldset>
+    </div>
+    <div class="col cli">
+      <fieldset class="card"><legend data-t="sCli">Command line interface</legend>
+        <pre id="log"></pre>
+        <input id="cmd" autocomplete="off" spellcheck="false" aria-label="Command">
+        <div class="row" style="margin-top:8px"><button id="ssend" data-t="sSend">Send</button><button id="sclr" data-t="sClr">Clear</button><button id="slist" data-t="sList">List commands</button></div></fieldset>
+      <fieldset class="card"><legend data-t="sCc">Custom commands</legend>
+        <div class="cc" id="cc"></div>
+        <div class="cc"><div class="add"><input id="ccn" aria-label="Name"><input id="ccv" aria-label="Command"><button id="cca" data-t="ccAdd">Add</button></div></div></fieldset>
+    </div>
+  </div>
+</div>
+<nav id="pnav" aria-label="Panels"><button data-p="ctl">Control</button><button data-p="fw">Firmware</button><button data-p="hw">Hardware</button><button data-p="con">Console</button></nav>
+<dialog id="about" aria-labelledby="aboutT">
+  <h2 id="aboutT">What this tool does, and does not do</h2>
+  <h3>What runs</h3>
+  <ul>
+    <li>The real firmware of the test bench (SimpleFOC <code>BLDCMotor</code>, <code>LowsideCurrentSense</code>, <code>HallSensor</code> / <code>Encoder</code> / <code>MagneticSensorSPI</code>, the SimpleFOC drivers <code>SmoothingSensor</code> and <code>MXLEMMINGObserverSensor</code>, <code>Commander</code>, and the bench code with its safety features: run timeout (30 s on the board, turned off in this page with XT0 at the start-up; XT30 turns it back on), overcurrent cut (4 A on the board, off in this page with XI0), overspeed cut (15 rad/s on the board, off in this page with XS0; both in the Device tab), wrong direction cut, heartbeat), compiled to WebAssembly. Same source as on a microcontroller; only the lowest hardware layer (6PWM driver, low-side ADC, pins, time) is replaced by the simulation.</li>
+    <li>Library: the official SimpleFOC dev branch (simplefoc/Arduino-FOC ae7b3add, Arduino-FOC-drivers 1f67e02) with its defects, and the bench in its plain SimpleFOC mode (XR1). The page shows only what SimpleFOC dev offers.</li>
+    <li>One firmware build per position sensor: hall sensors (interpolated by the SmoothingSensor, or raw with ST5: HallSensor alone, 60° steps; same build), A/B encoder (no index, aligned at start-up), magnetic sensor AS5047 on SPI (aligned at start-up), or sensorless (MXLEMMING flux observer as the sensor, no open-loop start).</li>
+    <li>Boards and motors are presets of the simulation parameters (Control card): the GD32F130 split and Gen 1 (STM32F103) hoverboard boards and the B-G431B-ESC1, the hoverboard hub motor. Each description (Configuration tabs) says which values were measured on a real bench and which are estimates. The firmware side of a board (supply voltage, PWM, dead zone, current sense, align voltage, current bandwidth) is set at the start-up.</li>
+    <li>Every control in the page is a Commander command, as on a real board, and every value shown is read back from the firmware. The command line accepts the same commands (<code>?</code> lists the bench commands).</li>
+  </ul>
+  <h3>What is simulated</h3>
+  <ul>
+    <li><b>Motor</b>: three-phase PMSM in the d/q frame (R, Ld, Lq, KV, pole pairs, optional magnetic saturation and 5th / 7th back-EMF harmonics), wheel inertia, dry and viscous friction, optional cogging and load torque. The firmware starts with the motor's true data; changing R, Ld, Lq or KV afterwards simulates wrong motor data (a pole pairs change restarts the firmware with the new value).</li>
+    <li><b>Power stage</b>: centre-aligned PWM switched edge by edge in each period, dead time plus switching delay, node capacitance, body diodes, R_ds_on.</li>
+    <li><b>Bus</b>: capacitor fed by a lab supply (absorbs nothing: braking raises the bus) or a battery; the firmware reads the bus voltage at start-up only.</li>
+    <li><b>Current sense</b>: low-side, sampled at the start of each period, sense resistance and amplifier gain, 2 or 3 phases, 12-bit ADC, noise, settling of the reading in the low-side window, offset and gain errors appearing after the start-up calibration.</li>
+    <li><b>Sensors</b>: hall edges from the true angle (placement errors, hysteresis), quadrature encoder counts, the angle register of an AS5047 (SPI frames, 14 bits).</li>
+    <li><b>Microcontroller</b>: only the duration of one firmware loop (the motor keeps moving while the firmware computes).</li>
+    <li><b>Sound</b>: synthesised from the simulated currents (torque ripple, radial force, PWM whine), not recorded.</li>
+  </ul>
+  <h3>What is not simulated</h3>
+  <ul>
+    <li>Any specific microcontroller or driver: no timer or ADC registers, interrupt latency, clock, RAM or flash limits. A bug in a hardware driver will not show here.</li>
+    <li>Temperature (R_ds_on and winding resistance drift), iron losses, back-EMF harmonics other than the 5th and 7th, mechanical resonances, switching noise and EMI.</li>
+    <li>Your own sketch: only the bench firmware runs, with its commands. No connection to a real board.</li>
+  </ul>
+  <p class="note">Default values: a hoverboard hub motor and a hoverboard power stage, fitted to measurements of one test bench. The layout follows SimpleFOC Studio’s form view. Wide pale curves in the graph: true values of the simulated motor.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<script>
+{
+const $ = id => document.getElementById(id);
+const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rst:'Restart', rearm:'Re-arm', pause:'Pause', resume:'Resume', win:'Window', spd:'Sim speed',
+  vGraph:'Real-time monitor', vMech:'Cross-section', vVec:'Vectors', vHb:'Half-bridges', noteHb:'One PWM period, the latest, renewed twice a second like a triggered oscilloscope (Freeze keeps it); the cursor sweeps it slowly and the bridges on the left show that instant, with the path of the current (moving dashes, width = current). Dead time: both MOSFETs off, a body diode carries the current (after the node swing when the current is low). ADC: instant at which the current is sampled. Phase current: arrow to the right = into the motor.', mot:'Motor (simulated)', lA:'Coil A', lB:'Coil B', lS:'Magnet S', lBr:'brighter = more current', lVt:'current: true value', lC:'Coil C', lN:'Magnet N', lI:'Current', lU:'Voltage', lF:'Firmware angle', notePol:'One wheel turn (cursor = wheel mark), average of the last turns. Dashed circle = mean, outward = above. ±: largest deviation of the ring. Speed: true; iq, id: firmware. Red dots: stalls.', notePolE:'One electrical turn (cursor = rotor d axis), average of the last turns. Dashed circle = mean, outward = above. ±: largest deviation of the ring. Speed: true; iq, id: firmware. Red dots: stalls.',
+  sensor:'Sensor',
+  modn:'Defaults: the values of the selected board (Control card); its description above says which are measured on the bench and which are estimates.',
+  noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The hall sensors are not used by this build (encoder or sensorless). Vectors view: angle seen by the firmware against the true angle.',
+  noteVec:(e,h)=>`Electrical frame (1 turn = 1/${PPN} wheel turn). Firmware angle − true angle: ${e}°` + (h == null ? '' : ` · hall state ${h}`),
+  cmd:'Command: ME1, MC1, M2, MVP0.3, D0.6, X…',
+
+
+  fault:['', 'Cut by the run timeout (XT<s>, XT0 = off)', 'Cut by the overcurrent protection (> {I} A; Device: Overcurrent cut, 0 = off)', 'Cut: heartbeat lost', 'Cut by the overspeed protection (> {S} rad/s; Device: Overspeed cut, 0 = off)', 'Cut: running in the wrong direction (runaway)'], faultN:'Fault ',
+  tru:'true ', loopr:'loop ', sBus:'Bus', sPsu:'Supply', sBusN:'V, true', sCtl:'Control', sSens:'Sensor', sBoard:'Board', sMotor:'Motor', rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
+  sDro:'Lab supply', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop', sMt:'Torque',
+  sStop:'Stop', sStart:'Start', sAll:'View all', sCfg:'Configuration', sSel:'Select PID',
+  sP:'Proportional gain', sI:'Integral gain', sD:'Derivative gain', sR:'Output ramp', sL:'Output limit', sF:'Low pass filter', pidn:'Firmware values, sent with the Commander (MVP…, MQI…) and read back.',
+  sGc:'General controls', sZero:'Sensor zero', sZtg:'Zero target', sGs:'General device settings', sMd:'Motion downsample', sCl:'Current limit', sVl:'Velocity limit', sUl:'Voltage limit', sOs:'Overspeed cut [rad/s]', sOc:'Overcurrent cut [A]',
+  sDc:'Dead-time comp. [V]', sDt:'Comp. threshold', sJog:'Target', sInc:'Step', sCli:'Command line interface', sSend:'Send', sClr:'Clear', sList:'List commands', sEn:'Enable device', sDis:'Disable device',
+  sCc:'Custom commands', ccAdd:'Add', ccName:'Name', ccCmd:'Command', ccDel:'Remove',
+  mc:['Torque','Velocity','Angle','Velocity open loop','Angle open loop'], mt:['Voltage','DC current','FOC current'], pid:['Velocity','Angle','Current q','Current d'],
+  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',mia:'Ia',iq:'true Cq',w:'true Vel',ia:'true Ia',dvb:'Vbus − supply',isa:'I supply',hall:'Halls'}, noSens:' (no sensor)', replay:' · replay (firmware busy)', notMeas:'Not measured in voltage torque mode (the firmware keeps an old value)',
+  src:'Power source', srcs:{lab:'Lab power supply', bat:'Battery', custom:'Custom'},
+  srcn:{lab:'Absorbs no current: braking energy charges the bus capacitor and the bus rises. 0.1 Ω leads.',
+   bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
+   custom:'Source resistance, current it can absorb and current limit (0: none).'},
+  gsn:'Firmware values (MCD, MLC, MLV, MLU, XS, XI, D, DT), sent with the Commander and read back. Overspeed and overcurrent cuts: 0 = off (both off in this page at the start-up). Library: official SimpleFOC dev, with its defects (XR1: plain SimpleFOC behaviour of the bench).', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', supply:'Supply', board:'Power stage', pwm:'PWM', cs:'Current sense', sensor:'Sensor'}, mcopy:'Copy to the firmware', mreset:'Defaults', mall:'Reset all', mlink:'Copy link', linkOk:'Link copied', linkNo:'Copy the address bar', helpOn:'Show help', helpOff:'Hide help', nmod0:'All parameters at their defaults', nmod:k=>k + (k > 1 ? ' parameters changed' : ' parameter changed'),
+  mtn:{motor:'The simulated motor. The firmware starts with these values (Ld, Lq, KV, and R unless Firmware R is set; current PI tuned from them). A change here only changes the motor: the firmware keeps its data (wrong motor data) until “Copy to the firmware” (MR, MID, MIQ, MK; PI gains and observer flux not re-tuned) or the next start-up. Pole pairs ↻: motor and firmware together, new start-up.',
+   mech:'Wheel and load, unknown to SimpleFOC. Inertia and friction are estimates until measured on the bench.',
+   supply:'The bench power source (also on the Supply card: + / −): lab supply or battery, open-circuit voltage, internal resistance, current it can absorb when braking, current limit. Default voltage: the nominal voltage of the selected board.',
+   board:'Bus and MOSFETs of the board (R_ds_on: also the sense resistance when Current sense reads across the MOSFETs). Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
+   pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Loop time: one loop() of the firmware on the MCU.',
+   cs:'Low-side sensing: sense resistance (a shunt, or the R_ds_on of the low-side MOSFETs) and inverting amplifier gain, as given to LowsideCurrentSense; 2 phases (the 3rd from Kirchhoff) or 3. Reading with the MOSFETs off: R_ds_on sensing reads high while the driver is disabled. The offsets and gain errors appear after the start-up calibration (drift; phase C without error).',
+   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees. The angle is interpolated between the edges (SmoothingSensor).', hallraw:'Placement errors of the hall sensors, in electrical degrees. HallSensor alone (ST5): the angle moves in 60° electrical steps.', f103:'Model of the STM32F103 hoverboard board and its wheel, fitted to the bench (current sense offsets of -0.05 A left after the start-up calibration). Hall sensors interpolated by the SmoothingSensor, as in the Hall (smoothing) option; it starts at 1 rad/s with a soft velocity PI (P 0.2, I 0.3).', magnetic:'Absolute magnetic angle sensor AS5047 on SPI (SimpleFOC MagneticSensorSPI, 14 bits): the true rotor angle plus its zero offset, read at each loop. initFOC finds its direction and zero at the start-up (the motor moves).', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
+// one firmware build per position sensor (include/board_sim.h); the power stage values are parameters (tabs)
+const SENSORS = {
+ hall: {file:'simfw_hall.js', name:'Hall (smoothing)', halls:true, closed:true, init:['XT0','XS0','XI0','MT2','MC0','M0.3','ME1']},
+ hallraw: {file:'simfw_hall.js', name:'Hall (raw)', halls:true, closed:true, init:['XT0','XS0','XI0','ST5','MT2','MC0','M0.3','ME1']},
+ encoder: {file:'simfw_encoder.js', name:'Encoder', halls:false, closed:true, init:['XT0','XS0','XI0','MT2','MC0','M0.3','ME1']},
+ magnetic: {file:'simfw_magnetic.js', name:'Magnetic (AS5047 SPI)', halls:false, closed:true, init:['XT0','XS0','XI0','MT2','MC0','M0.3','ME1']},
+ sensorless: {file:'simfw_sensorless.js', name:'Sensorless', halls:false, closed:true, init:['XT0','XS0','XI0','MT2','MC0','M0.3','ME1']}};
+// Boards and motors: presets of the simulation parameters (the same firmware builds, one per sensor; the firmware side
+// of the board is set at the start-up: supply voltage, PWM, dead zone, current sense, ALIGN_VOLTAGE, CURRENT_BANDWIDTH).
+// m: measured on the bench (tool, date), e: estimate. Checked: the F103 preset on the hall build gives the same run,
+// bit for bit, as the former dedicated F103 build (2026-12-10, docs/test-log.md).
+const BOARDS = {
+ gd32: {name:'GD32F130 split (hoverboard)', p:{rds_sense:1, loop_jit:0.01},
+   src:'GD32F130 split hoverboard board, 26 V, 16 kHz, R_ds_on current sensing on 2 phases. Measured on the bench: loop time 219 µs (286 with the observer, 2026-11-18), effective dead time 1.75 × the programmed 0.83 µs (calibration 0.605 V), sense noise (open-loop residual, noise_check.py), ~0.2 V ADC shift with the MOSFETs off, ADC sampling window (2026-11-22). Estimates: node capacitance 5 nF, bus capacitance 1000 µF, loop jitter ±1 %.'},
+ f103: {name:'Hoverboard Gen 1 (STM32F103)', p:{rds_sense:1, vbus:26, fw_vsup:26, dz:0.01, loop_jit:0.01, tsw:0.25e-6, coss:0.49e-8, noise:0.085, loop_us:505, loop_obs_us:500, offa:-0.01, offb:-0.01, gaina:0.351, gainb:0.429, vbus_k:1.0706, vbus_off:0.76, fw_align:0.8},
+   init:['MVP0.2', 'MVI0.3'],
+   src:'Gen 1 hoverboard mainboard (STM32F103RC, 64 MHz, no FPU), 26 V, 16 kHz, dead zone 1 %, R_ds_on sensing on 2 phases. Measured on board 6427 (2026-12-13): loop time 505 µs while running (perf_run.py), sample noise 0.085 A (0 V, 26 V, adc_noise.py), current sense reading 35 % (phase A) and 43 % (phase B) high against a multimeter in series, run time bus voltage read: true = 1.0706 × read + 0.76 V. Fitted on board 6427 (same tools on the board and on this model): dead time (2026-12-14, charac_run with calibrated currents: 0.38 V, knee 0.13 A: switching delay 0.25 µs, node capacitance 4.9 nF), offsets of -0.01 A left after the start-up calibration (2026-12-16, with the calibration fix of Arduino-FOC PR 604: once per electrical turn speed ripple and hall edge timing at 2 rad/s; before the fix -0.05 A). Velocity PI as used on that bench (P 0.2, I 0.3). Estimates: node and bus capacitance, loop jitter ±1 %..'},
+ esc1: {name:'B-G431B-ESC1', p:{rds_sense:0, rds:0.005, vbus:12, fw_vsup:12, pwm:25000, loop_jit:0.01, dz:0.02, shunt:0.003, csgain:64 / 7, csn:3, tsw:-0.43e-6, coss:2e-9, noise:0.04, adc_off_shift:0, cbus:100e-6, loop_us:60, loop_obs_us:80, fw_align:0.5, fw_cbw:300, fw_csdrv:0},
+   src:'ST B-G431B-ESC1 (STM32G431, 170 MHz), 12 V, 25 kHz, dead zone 2 %, 3 shunts with op-amps. Measured: effective dead time 0.47 × the programmed 0.8 µs (fast MOSFETs, calibration 0.113 V, 2026-11-18), open-loop currents. Estimates: loop time 60 µs (80 with the observer; not measured), loop jitter ±1 %, sense noise 0.04 A, node capacitance 2 nF, bus capacitance 100 µF. On the bench it ran in open loop and with the observer in parallel only: hall and encoder here are not tested on that board. Sensorless: the observer as the sensor from standstill in torque mode worked on the real ESC1 (user report); the model starts too with the loop jitter (±1 %, estimate; an exactly periodic 80 µs loop, 2 PWM periods, did not start). In velocity mode from standstill the model start is uncertain with the measured wheel friction (10 rad/s starts, 5 rad/s 1 time in 3, 2 rad/s no): not tested on the board.'}};
+const MOTORS = {
+ wheel: {name:'Hoverboard wheel', p:{J:0.004, tc:0.12, B:0.003, hoff:-2, hea:-1.1, heb:-1.7, hec:2.3, hda:1.9, hdb:6.5, hdc:-7.4},
+   src:'Hoverboard hub motor (15 pole pairs), one wheel measured on the benches. Fitted: R 0.48 Ω (wiring included), L 0.369 mH, KV 17; the firmware is given these values (Firmware R: what it is told). Measured on the F103 bench wheel: hall edges (hall_calib.py, 2026-11-20), inertia 0.004 kg·m² and dry friction 0.12 N·m fitted on the low speed campaigns. Estimate: viscous friction. Other hoverboard wheels differ (hall placement, friction).'},
+ wheel6427: {name:'Hoverboard wheel (F103 bench, Dec. 2026)', p:{R:0.155, Ld:0.358e-3, Lq:0.430e-3, kv:17.17, J:0.0057, tc:0.177, B:0.00289, cog:0.004, ncog:1, hjit:1, hoff:-1.1, hea:0.5, heb:-0.4, hec:-0.4, hda:0.3, hdb:0.25, hdc:0.05},
+   src:'Hoverboard hub motor (15 pole pairs) mounted on the F103 bench (board 6427) in December 2026. Measured on 2026-12-14 without the bench boards where possible: R 0.155 Ω per phase with its wiring (LCR meter, 0.31 Ω between any two phases), Ld 0.358 mH and Lq 0.430 mH (LCR meter, 0.715-0.860 mH between two phases as the rotor turns); KV 17.17 from the back-EMF of the coasting wheel on a calibrated oscilloscope (December 16); dry friction 0.177 N·m, viscous friction 0.0029 N·m·s/rad and inertia 0.0057 kg·m² on the F103 board (calibrated currents, December 16, with the torque constant of that KV). A torque of 0.004 N·m once per wheel turn (cogging setting with 1 period per turn) and a random jitter of 1° on each hall edge give the speed ripple the board shows at 2 rad/s. Hall edges from the F103 board. The F103 board reads R 0.18-0.19 Ω on this motor: a resistance gap of that board, not modelled yet (its earlier KV 17.6-17.9 came from a clock fault of the PC tool). The firmware is given these R and KV (Firmware R: what it is told; the bench firmware has 0.1664 Ω). At ±2 rad/s this model matches the board within ~10 % on current ripple and speed ripple, and stalls a few times per pass at ±0.5 rad/s like the board. Not modelled: the 6th harmonic of the d current while turning (board 0.044 A, model 0.005 A) and the fixed wheel positions where the board stalls at 0.5 rad/s.'}};
+// SimpleFOC library compiled in: the official dev branch (the tool has SimpleFOC's defects)
+const LIBS = {
+  dev: {suffix:'', init:['XR1', 'MLU4']}};  // XR1: plain SimpleFOC (the bench neither resets the voltage limit every loop nor forces MT2)
+// the page stays standard: SimpleFOC dev only (experiments with the bench library changes run natively, ../README.md)
+let sensor = 'hall', lib = 'dev', board = 'gd32', motor = 'wheel';
+let help = false;
+try { const q = location.hash.slice(1).split('&')[0], b = localStorage.getItem('benchsim.sensor'); sensor = SENSORS[q] ? q : SENSORS[b] ? b : sensor; help = localStorage.getItem('benchsim.help') === '1';
+  const hl = /[#&]lib=(\w+)/.exec(location.hash), sl = localStorage.getItem('benchsim.lib'); lib = hl && LIBS[hl[1]] ? hl[1] : LIBS[sl] ? sl : lib;
+  const hb = /[#&]board=(\w+)/.exec(location.hash), sb = localStorage.getItem('benchsim.board'); board = hb && BOARDS[hb[1]] ? hb[1] : BOARDS[sb] ? sb : board;
+  const hm = /[#&]motor=(\w+)/.exec(location.hash), sm = localStorage.getItem('benchsim.motor'); motor = hm && MOTORS[hm[1]] ? hm[1] : MOTORS[sm] ? sm : motor;
+  // links of the former "Hall F103" sensor (a build of its own until 2026-12-10): that board and its motor, halls
+  if (/^#f103(&|$)/.test(location.hash)) { sensor = 'hall'; board = 'f103'; motor = 'wheel6427'; } } catch (e) {}
+// boards that read the current across the low side MOSFETs (GD32F130, F103): their R_ds_on is the sense resistance, one
+// value set in Current sense (the model's rds follows it, rds_sense); boards with shunts (ESC1) have both
+const rdsSense = () => pval('rds_sense') > 0;
+const base = () => Object.assign({}, BOARDS[board].p, MOTORS[motor].p);  // preset values (over: changes on top)
+const B = () => SENSORS[sensor];
+const fileOf = b => SENSORS[b].file.replace('.js', LIBS[lib].suffix + '.js');
+// start-up commands of the build: the library's first; plain SimpleFOC has no dead-time compensation (D... dropped)
+const initCmds = () => LIBS[lib].init.concat(B().init.filter(c => lib !== 'dev' || !/^D/.test(c)), BOARDS[board].init || []);
+let LL = null;
+const L = () => LL || (LL = Object.assign({}, TXT));
+
+// one sample per firmware loop (sim_run): channels of simfw.cpp
+const CAP = 200000, NCH = 26;
+const CH = {t:0,ia:1,ib:2,ic:3,mia:4,mib:5,id:6,iq:7,mid:8,miq:9,ud:10,uq:11,w:12,west:13,th:14,thf:15,hall:16,en:17,tg:18,sp:19,thm:20,ang:21,iqa:22,i2a:23,dvb:24,isa:25};
+// hardware model parameters by tab: sim key, names, slider range in display units (value = display / sc), decimals
+const MT = {
+ motor: [
+  {k:'R', n:'Resistance R', min:0.05, max:1.5, step:0.01, sc:1, u:'Ω', d:2, h:'Phase resistance, wiring included. Sets the current PI tuning at start-up and the observer.'},
+  {k:'Ld', n:'Inductance Ld', min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3, h:'d-axis inductance (along the magnets).'},
+  {k:'Lq', n:'Inductance Lq', min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3, h:'q-axis inductance. Ld ≠ Lq adds reluctance torque.'},
+  {k:'kv', n:'KV', min:5, max:60, step:0.5, sc:1, u:'rpm/V', d:1, h:'Speed per volt (SimpleFOC convention). Sets the back-EMF and the torque per amp.'},
+  {k:'fw_R', n:'Firmware R', min:0, max:1.5, step:0.001, sc:1, u:'Ω', d:3, fw:1, h:'Phase resistance given to the firmware at the start-up (motor.phase_resistance; 0: the motor’s R above). The bench firmware has 0.1664 Ω (config.h).'},
+  {k:'pp', n:'Pole pairs', min:1, max:30, step:1, sc:1, u:'', d:0, fw:1, h:'Magnet pairs. Motor and firmware change together (new start-up).'},
+  {k:'lsat', n:'Saturation', min:0, max:60, step:1, sc:100, u:'%', d:0, h:'Inductance drop at the saturation current (iron saturation). The firmware keeps the nominal L: its current PI is mistuned at high current.'},
+  {k:'isat', n:'Saturation current', min:1, max:20, step:0.5, sc:1, u:'A', d:1, h:'Current at which the inductance has dropped by the saturation value (smooth, keeps falling above).'},
+  {k:'h5', n:'Back-EMF H5', min:0, max:15, step:0.5, sc:100, u:'%', d:1, h:'Non-sinusoidal back-EMF (fraction of the fundamental): torque ripple at 6× the electrical frequency, observer angle error.'},
+  {k:'h7', n:'Back-EMF H7', min:0, max:15, step:0.5, sc:100, u:'%', d:1, h:'As the 5th: both make the 6th harmonic ripple in the d/q frame.'}],
+ mech: [
+  {k:'tl', n:'Load', min:0, max:0.4, step:0.01, sc:1, u:'N·m', d:2, h:'Load torque opposing the motion (a brake).'},
+  {k:'J', n:'Inertia J', min:0.001, max:0.03, step:0.001, sc:1, u:'kg·m²', d:3, h:'Rotor and wheel inertia: slower speed changes, more energy back to the bus when braking.'},
+  {k:'tc', n:'Dry friction', min:0, max:0.3, step:0.005, sc:1, u:'N·m', d:3, h:'Constant friction (bearings, tyre): the torque needed to start.'},
+  {k:'B', n:'Viscous friction', min:0, max:0.02, step:0.0005, sc:1, u:'N·m·s', d:4, h:'Friction proportional to speed.'},
+  {k:'cog', n:'Cogging', min:0, max:0.2, step:0.005, sc:1, u:'N·m', d:3, h:'Detent torque between magnets and stator teeth (LCM of slots and poles per turn): holds the rotor at rest, ripple at low speed.'}],
+ supply: [
+  {k:'vbus', n:'Source voltage', min:6, max:42, step:0.1, sc:1, u:'V', d:1, h:'Open-circuit voltage of the supply or battery.'},
+  {k:'rsup', n:'Source resistance', min:0.01, max:1, step:0.01, sc:1, u:'Ω', d:2, src:1, h:'Supply or battery internal resistance plus leads.'},
+  {k:'isink', n:'Source can absorb', min:0, max:50, step:0.5, sc:1, u:'A', d:1, src:1, h:'Current the source accepts back when braking (lab supply: 0, battery: a lot).'},
+  {k:'isrc', n:'Source current limit', min:0, max:20, step:0.1, sc:1, u:'A', d:1, h:'Current limit of the supply (0: none): the bus sags above it.'},],
+ board: [
+  {k:'fw_vsup', n:'Firmware supply voltage', min:6, max:48, step:0.5, sc:1, u:'V', d:1, fw:1, h:'Bus voltage the firmware assumes (driver.voltage_power_supply). A wrong value scales every applied voltage.'},
+  {k:'cbus', n:'Bus capacitance', min:0, max:3000, step:10, sc:1e6, u:'µF', d:0, h:'Bulk capacitors. Smaller: larger bus ripple and braking overvoltage. 0: ideal bus.'},
+  {k:'rds', n:'R_ds_on', min:1, max:20, step:0.5, sc:1e3, u:'mΩ', d:1, h:'MOSFET on resistance: conduction losses and voltage drop.'},
+  {k:'fw_align', n:'Firmware align voltage', min:0.2, max:3, step:0.1, sc:1, u:'V', d:1, fw:1, h:'ALIGN_VOLTAGE of the board file: voltage of the sensor alignment at the start-up (encoder).'},
+  {k:'fw_cbw', n:'Firmware current bandwidth', min:20, max:1000, step:10, sc:1, u:'Hz', d:0, fw:1, h:'CURRENT_BANDWIDTH of the board file: the current PI is tuned from it, R and L at the start-up (tuneCurrentController).'},
+  {k:'vf', n:'Diode drop', min:0.3, max:1.2, step:0.05, sc:1, u:'V', d:2, h:'Body diode forward voltage, conducting during the dead time.'}],
+ pwm: [
+  {k:'pwm', n:'PWM frequency', min:4, max:50, step:0.5, sc:1e-3, u:'kHz', d:1, fw:1, h:'Switching frequency (centre-aligned). The current is sampled once per period.'},
+  {k:'dz', n:'Dead zone', min:0, max:5, step:0.01, sc:100, u:'%', d:2, fw:1, h:'Dead time set in the driver, as a fraction of the period: voltage error at low current, compensated by the bench (D).'},
+  {k:'tsw', n:'Switching delay', min:-0.8, max:1.5, step:0.01, sc:1e6, u:'µs', d:2, h:'Turn-on minus turn-off delay of the gate driver and MOSFETs: adds to the dead time.'},
+  {k:'coss', n:'Node capacitance', min:0, max:10, step:0.1, sc:1e9, u:'nF', d:1, h:'Phase node capacitance: at low current the node swings slowly during the dead time, the error shrinks.'},
+  {k:'loop_us', n:'Loop time', min:20, max:1000, step:1, sc:1, u:'µs', d:0, h:'Duration of one firmware loop (loopFOC + move). The motor keeps moving meanwhile.'},
+  {k:'loop_jit', n:'Loop jitter', min:0, max:5, step:0.1, sc:100, u:'%', d:1, h:'Each loop lasts the loop time ± this fraction (uniform). An exactly periodic loop whose time is a multiple of the PWM period samples the same point of the period every loop, which no MCU does. Estimate (not measured): ±1 % on every board.'},
+  {k:'loop_obs_us', n:'Loop + observer', min:20, max:1200, step:1, sc:1, u:'µs', d:0, h:'Loop duration with the flux observer running.'}],
+ cs: [
+  {k:'rds_sense', n:'Read across the MOSFETs', chk:1, min:0, max:1, step:1, sc:1, u:'', d:0, fw:1, h:'Checked: the current is read across the low side MOSFETs (hoverboard boards), the sense resistance is the R_ds_on of the Power stage tab. Unchecked: a shunt, its resistance below.'},
+  {k:'shunt', n:'Sense resistance', min:0.5, max:20, step:0.5, sc:1e3, u:'mΩ', d:1, fw:1, h:'Shunt (or R_ds_on) the firmware assumes, with the gain: amps per ADC volt.'},
+  {k:'csgain', n:'Amplifier gain', min:1, max:100, step:0.5, sc:1, u:'×', d:1, fw:1, h:'Gain of the current amplifier (inverting).'},
+  {k:'csn', n:'Measured phases', min:2, max:3, step:1, sc:1, u:'', d:0, fw:1, h:'2: the third phase is computed; 3: all measured.'},
+  {k:'fw_csdrv', n:'Offsets, driver on', chk:1, min:0, max:1, step:1, sc:1, u:'', d:0, fw:1, h:'1: the start-up offset calibration runs with the driver enabled (needed for R_ds_on sensing); 0: driver off (shunt boards).'},
+  {k:'tset', n:'Settling time', min:0, max:10, step:0.1, sc:1e6, u:'µs', d:1, h:'Time constant of the reading after the low side turns on. Sampled in the middle of the low-side window: at high duty the window is short and the current reads low. 0: ideal.'},
+  {k:'adc_off_shift', n:'Reading, MOSFETs off', min:0, max:0.5, step:0.01, sc:1, u:'V', d:2, h:'ADC shift of a phase whose MOSFETs are off (R_ds_on sensing reads high).'},
+  {k:'noise', n:'Sense noise', min:0, max:0.5, step:0.01, sc:1, u:'A', d:2, h:'Random noise of each reading (standard deviation).'},
+  {k:'offa', n:'Offset A', min:-0.2, max:0.2, step:0.005, sc:1, u:'A', d:3, h:'Offset appearing after the start-up calibration (drift).'},
+  {k:'offb', n:'Offset B', min:-0.2, max:0.2, step:0.005, sc:1, u:'A', d:3, h:'Offset appearing after the start-up calibration (drift).'},
+  {k:'gaina', n:'Gain error A', min:-10, max:10, step:0.5, sc:100, u:'%', d:1, h:'Gain error of phase A: ripple at 2× the electrical frequency.'},
+  {k:'gainb', n:'Gain error B', min:-10, max:10, step:0.5, sc:100, u:'%', d:1, h:'Gain error of phase B.'}],
+ sensor: [
+  {k:'ppr', n:'Encoder lines', min:16, max:4096, step:16, sc:1, u:'/turn', d:0, fw:1, enc:1, h:'Lines per turn (4 counts per line).'},
+  {k:'mag_offset', n:'Magnet zero', min:0, max:1, step:0.01, sc:360, u:'°', d:0, mag:1, h:'Where the zero of the magnetic sensor is on the rotor (mechanical degrees). Found again by the alignment at the start-up; a change while running is a magnet that slipped.'},
+  {k:'mag_ecc', n:'Magnet eccentricity', min:0, max:0.1, step:0.002, sc:180 / Math.PI, u:'°', d:1, mag:1, h:'Once-per-turn angle error of an off-centre magnet (mechanical degrees, peak).'},
+  {k:'hoff', n:'Common offset', min:-30, max:30, step:0.5, sc:1, u:'°', d:1, h:'All halls shifted (electrical degrees): wrong zero angle, d-axis current.'},
+  {k:'hea', n:'Error A', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Placement error of hall A: uneven sectors.'},
+  {k:'heb', n:'Error B', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Placement error of hall B.'},
+  {k:'hec', n:'Error C', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Placement error of hall C.'},
+  {k:'hda', n:'Duty error A', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Hall A high for 180° + this value (falling edge moved).'},
+  {k:'hdb', n:'Duty error B', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Hall B high for 180° + this value.'},
+  {k:'hdc', n:'Duty error C', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Hall C high for 180° + this value.'},
+  {k:'hhyst', n:'Hysteresis', min:0, max:10, step:0.5, sc:1, u:'°', d:1, h:'Hall switching hysteresis: edges late in the direction of travel.'},
+  {k:'hjit', n:'Edge jitter', min:0, max:5, step:0.1, sc:1, u:'°', d:1, h:'Each hall edge moves by a new random offset (standard deviation, electrical degrees).'}]};
+const MKEYS = Object.values(MT).flat().map(p => p.k);
+// firmware read-back (sim_params): index of each field
+const PRM = {mc:0, mt:1, tg:2, en:3, pid:{V:4, A:10, Q:16, D:22}, ang:32, vel:33, cq:34, soff:35};
+const PIDF = ['P', 'I', 'D', 'R', 'L', 'F'];
+// graph signals: channel, colour, shown by default, true value of the model (drawn wide and pale)
+const SIG = [['tg','--ink',1,0],['uq','--c-vq',0,0],['ud','--c-vd',0,0],['miq','--c-cq',1,0],['mid','--c-cd',0,0],['west','--c-vel',1,0],['ang','--c-ang',0,0],['mia','--c-ia',0,0],['iq','--c-cq',0,1],['w','--c-vel',0,1],['ia','--c-ia',0,1],['dvb','--c-vb',0,1],['isa','--c-is',0,1],['hall','--c-hall',0,0]];
+// hall: the 3 hall levels read by the firmware (A, B, C), drawn as logic lanes in a strip under the curves (own scale)
+// custom commands (Studio's list): the bench commands; user changes kept in this browser
+const CC_DEF = [
+  {n:'Calibrate dead time', c:'DC1.5'}, {n:'Dead-time settings', c:'D'},
+  {n:'Equal amplitude in open loop', c:'DE1'}, {n:'Open loop voltage', c:'DB*'},
+  {n:'Observer on', c:'DO1'}, {n:'Observer off', c:'DO0'},
+  {n:'Safety status', c:'X'}, {n:'Clear fault', c:'XC'},
+  {n:'Align sensor (halls, motor moves)', c:'ME0;SA'},
+  {n:'Re-centre current offsets', c:'ME0;@1500;{v0};MC4;MT0;ME1;@20;XO;ME0;{ctl}'}];
+// several commands in one: separated by ';', @<ms> waits that much sim time (the firmware applies a command in its next loops). {v0}: 0 V in open loop (DB0, plus MLU0 with SimpleFOC dev in XR1, where the open loop voltage is the voltage limit). {ctl}: the control as it was when pressed (voltage limit with SimpleFOC dev, open loop voltage, torque mode,
+// control loop, target, enable), to come back to it after a procedure
+
+let M = null, buf = Array.from({length:NCH}, () => new Float32Array(CAP)), n = 0, head = 0;
+let view = 'graph', turns = 0, lastThm = null, speed = 1, paused = false, last = null, st = null, prm = null, hist = [], hp = 0, lateness = 1, loopHz = 0;
+// power source presets of the Power stage tab (Custom shows the three source sliders)
+const SOURCES = {lab:{rsup:0.1, isink:0}, bat:{rsup:0.2, isink:50}};  // current limit: supply front panel (isrc)
+let src = 'lab';
+// a link pasted in the tab already showing the bench, or back / forward: only the address hash changes (no new page
+// load), so the configuration it holds is loaded by reloading (replaceState in saveHash does not fire this event)
+addEventListener('hashchange', () => location.reload());
+function saveHash() {
+  const h = '#' + sensor + '&board=' + board + '&motor=' + motor + (lib !== 'dev' ? '&lib=' + lib : '') + Object.keys(over).filter(k => MKEYS.includes(k)).map(k => '&' + k + '=' + +(+over[k]).toPrecision(6)).join('');
+  try { history.replaceState(null, '', h); } catch (e) {}
+}
+let ctab = 'pid', defs = {}, over = {}, pidSel = 'V', sFreeze = false, sAllView = false, sWin = 4, sSnap = null, cc = null;
+// the configuration in the address: #<sensor>&<key>=<value>... (changed parameters only), shared with Copy link
+for (const t of location.hash.slice(1).split('&').slice(1)) {
+  const [k, v] = t.split('='); if (MKEYS.includes(k) && v !== '' && isFinite(+v)) over[k] = +v;
+}
+if (['rsup', 'isink'].some(k => over[k] != null))
+  src = Object.keys(SOURCES).find(n => ['rsup', 'isink'].every(k => (over[k] != null ? over[k] : SOURCES.lab[k]) === SOURCES[n][k])) || 'custom';
+const sOn = {}; SIG.forEach(([k, , on]) => sOn[k] = !!on);
+try { cc = JSON.parse(localStorage.getItem('benchsim.cc') || 'null'); } catch (e) {}
+const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
+const css = k => { probe.style.color = `var(${k})`; return getComputedStyle(probe).color; };  // light-dark() resolved
+const fmt = (v, d = 2) => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(d);
+const num = v => { if (v <= -12344 && v >= -12346) return '–';  // NOT_SET
+  return Math.abs(v) >= 1000 ? v.toFixed(1) : Math.abs(v) >= 1 ? +v.toFixed(4) + '' : +v.toPrecision(4) + ''; };
+const parse = v => parseFloat(String(v).replace(',', '.'));  // a decimal comma is accepted
+
+// ---------------------------------------------------------------- firmware
+// phone: the last lines of the firmware output in the free space under the motor view (read only; a tap opens the
+// console sheet, readable above the keyboard); below ~100 px of free space the ">_" button only
+let miniDirty = true;
+function miniFit() {
+  if (!phone) { document.body.classList.remove('mini'); return; }
+  $('mini').hidden = false; $('mini').style.height = '0px';
+  const top = $('mini').getBoundingClientRect().top + scrollY, pad = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+  const free = Math.floor(innerHeight - top - pad - 4), on = free >= 100;  // the page then fits the screen exactly
+  $('mini').hidden = !on; document.body.classList.toggle('mini', on);
+  if (on) { $('mini').style.height = free + 'px'; miniDirty = true; miniShow(); }
+}
+function miniShow() {
+  if (!miniDirty || $('mini').hidden) return; miniDirty = false;
+  const t = $('log').textContent, m = $('minilog'); m.textContent = t.slice(-3000); m.scrollTop = m.scrollHeight;
+}
+function logLine(t, cls) { miniDirty = true;
+  const L = $('log'), atEnd = L.scrollTop + L.clientHeight >= L.scrollHeight - 8;
+  const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = t; L.appendChild(s);
+  while (L.childNodes.length > 600) L.removeChild(L.firstChild);
+  if (atEnd) L.scrollTop = L.scrollHeight;
+}
+// learning macro (F103 build): commands and waits in sim time, run from the animation loop (learnTick)
+let learn = null;
+const LEARN = ['XC', 'M2', 'XA20,1', 'ME1', {w:20, k:1}, {w:20, k:2}, {w:20, k:3}, 'XA', 'XA0', 'M1'];
+function learnTick() {
+  if (!learn || !st) return;
+  const t = st[8];
+  while (learn.i < LEARN.length) {
+    const x = LEARN[learn.i];
+    if (typeof x === 'object') {
+      if (learn.until == null) { learn.until = t + x.w; if (x.k) learnNote('Learning the offsets at 2 rad/s: ' + x.k * 20 + ' / 60 s…'); }
+      if (t < learn.until) return;
+      learn.until = null;
+    } else send(x);
+    learn.i++;
+  }
+  learn = null; $('slearn').disabled = false;
+  learnNote('Done: offsets corrected (shift printed by XA in the command line), back to 1 rad/s. Restart to compare without.');
+}
+function learnNote(t) { $('slearnn').hidden = false; $('slearnn').textContent = t; }
+// firmware settings changed by the user (limits, safety, PID, dead-time compensation): sent again after a restart
+// (a firmware setting ↻, Restart, a sensor change), which starts the firmware from its defaults; Reset all forgets them
+let fwSet = {};
+const FWSET = /^(MLU|MLC|MLV|MCD|XS|XT|XI|DT|D|M[VAQD][PIDRLF])(-?[0-9.]+)$/;
+// the control (mode, torque, target, enable) is kept too: a sensor change or a restart only changes the firmware build
+// or its settings. The enable kept is the user's last ME (a safety cut is cleared by a restart, as before)
+let userEn = 1, keepCtl = true;
+function send(c) { if (!M) return; logLine('> ' + c + '\n', 'c'); M.ccall('sim_cmd', null, ['string'], [c]);
+  const m = FWSET.exec(c); if (m) fwSet[m[1]] = c;
+  const e = /^ME([01])$/.exec(c); if (e) userEn = +e[1]; }
+function sendAll(cs) { cs.forEach(send); }
+const factories = {};
+function factory(b) {  // each build defines createSim: keep the one of each build file (Hall raw / smoothing share one)
+  b = fileOf(b); if (factories[b]) return Promise.resolve(factories[b]);
+  return new Promise((ok, ko) => {
+    const sc = document.createElement('script'); sc.src = b;
+    sc.onload = () => { factories[b] = window.createSim; ok(factories[b]); };
+    sc.onerror = () => ko(new Error(b));
+    document.head.appendChild(sc);
+  });
+}
+function readOut() { const s = M.UTF8ToString(M.ccall('sim_output', 'number', [], [])); if (s) logLine(s); }
+let booted = false;
+// a real board profile (F103: no firmware side of the simulated board, fw_vsup NaN) has its pole pairs compiled in:
+// the motor keeps them too (a pole pair change of another sensor is not applied there, and comes back with it)
+const fixedFw = k => k === 'pp' && Number.isNaN(defs.fw_vsup);
+async function boot() {
+  learn = null; $('slearn').disabled = false; $('slearnn').hidden = true; $('slearn').hidden = !B().learn;
+  // a restart (firmware setting ↻, Restart, sensor change) keeps the page shown and where it was scrolled: hiding
+  // it while the firmware loads made the page short, so the browser scrolled to the top
+  const y = scrollY, first = !booted;
+  const ctl = booted && keepCtl && prm ? [prm[PRM.mt], prm[PRM.mc], prm[PRM.tg]] : null; keepCtl = true;
+  M = null; if (first) { $('load').hidden = false; $('app').hidden = true; }
+  n = 0; head = 0; turns = 0; replay = null; ccQ = []; lastThm = null; $('log').textContent = '';
+  const m = await (await factory(sensor))();
+  defs = {};
+  for (const t in MT) for (const p of MT[t]) defs[p.k] = m.ccall('sim_get', 'number', ['string'], [p.k]);  // build defaults, before the start-up
+  Object.assign(defs, base());  // the board and motor presets are the defaults of the page
+  m.ccall('sim_init', 'number', ['string'], [Object.entries(Object.assign(base(), over)).filter(([k]) => !fixedFw(k)).map(([k, v]) => k + '=' + v).join(' ')]);
+  M = m; readOut();
+  $('load').hidden = true; $('app').hidden = false;
+  buildConfig(); buildMech();
+  const mine = fwSet, en = userEn; fwSet = {};
+  sendAll(initCmds());  // the page's start-up commands are not user settings: not kept
+  fwSet = mine; userEn = en; const kept = Object.values(fwSet);
+  if (ctl) kept.push('MT' + ctl[0], 'MC' + ctl[1], 'M' + +ctl[2].toFixed(4), 'ME' + userEn);
+  if (kept.length) { logLine('Settings kept from before the restart:\n'); sendAll(kept); }
+  last = null; booted = true;
+  if (!first) scrollTo(scrollX, y);
+}
+function pull(k) { pushFrom(M.HEAPF32, M.ccall('sim_samples', 'number', [], []) >> 2, 0, k); }
+function pushFrom(H, p, a, b) {  // samples a..b-1 of the block at p
+  for (let i = a; i < b; i++) {
+    for (let c = 0; c < NCH; c++) buf[c][head] = H[p + i * NCH + c];
+    head = (head + 1) % CAP; if (n < CAP) n++;
+  }
+  ptot += Math.max(0, b - a);
+}
+// a command that blocks the firmware (SA, DC, XM: delay() inside) runs seconds of sim time in one sim_run: its samples
+// are replayed at the sim speed, the firmware waiting, so that the motor is seen to move
+let replay = null;
+const at = (c, i) => buf[c][(head - n + i + CAP) % CAP];   // i-th oldest sample
+function frame(ts) {
+  if (M && !paused) {
+    const dt = last == null ? 0 : Math.min(0.05, (ts - last) / 1000);
+    if (dt > 0) {
+      let k;
+      if (replay) {
+        const R = replay; R.t += dt * speed; let j = R.i;
+        while (j < R.k && R.d[j * NCH] <= R.t) j++;
+        pushFrom(R.d, 0, R.i, j); k = j - R.i; R.i = j; if (j >= R.k) replay = null;
+      } else {
+        const t0 = performance.now(), kk = M.ccall('sim_run', 'number', ['number'], [dt * speed]);
+        const cost = (performance.now() - t0) / 1000;
+        lateness = 0.9 * lateness + 0.1 * Math.min(1, dt / Math.max(cost, 1e-6));
+        if (kk > 0) { const hz = kk / (dt * speed); loopHz = loopHz ? 0.9 * loopHz + 0.1 * hz : hz; }  // firmware loops per second of sim time
+        const p = M.ccall('sim_samples', 'number', [], []) >> 2, H = M.HEAPF32;
+        if (kk > 1 && H[p + (kk - 1) * NCH] - H[p] > 2 * dt * speed + 0.02) {
+          replay = {d: H.slice(p, p + kk * NCH), k: kk, i: 0, t: H[p]}; k = 0;
+        } else { pull(kk); k = kk; }
+      }
+      readOut(); sound(k, dt);
+    }
+  }
+  last = ts;
+  if (M) {
+    st = M.HEAPF32.subarray(M.ccall('sim_status', 'number', [], []) >> 2).slice(0, 12);
+    learnTick(); if (!replay) ccTick();
+    const pp = M.ccall('sim_params', 'number', [], []) >> 2; prm = M.HEAPF32.slice(pp, pp + 49);
+    draw();
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------- real time graph
+// Steady drawing: each pixel column covers a fixed slot of sim time (aligned on absolute time, not on the window
+// start) and is drawn as the min / max of its samples, so a column does not change while it scrolls; the vertical
+// scale snaps to tick steps, grows at once and shrinks only after it has been too large for 1.5 s.
+let yLo = null, yHi = null, yShrinkT = 0, yKey = '';
+function drawGraph() {
+  const cv = $('sg'), r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  const W = Math.max(10, r.width), H = Math.max(10, r.height);
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  if (!n) return;
+  if (!sFreeze || !sSnap) sSnap = {n, head};
+  const N = sSnap.n, hd = sSnap.head, A = (c, i) => buf[c][(hd - N + i + CAP) % CAP];
+  const tEnd = A(CH.t, N - 1), win = sAllView ? Math.max(0.01, tEnd - A(CH.t, 0)) : sWin, tStart = tEnd - win;
+  const Lm = 44, Rm = 8, top = 6, LH = 14, bot = 18 + (sOn.hall && B().halls ? 3 * LH + 6 : 0), ph = H - top - bot, pw = W - Lm - Rm, dtc = win / pw;
+  const b0 = Math.floor(tStart / dtc);
+  let lo = 0, hi = N - 1;  // first sample of the first full column (time is monotonic)
+  while (lo < hi) { const m = (lo + hi) >> 1; if (A(CH.t, m) < b0 * dtc) lo = m + 1; else hi = m; }
+  const i0 = lo;
+  // per signal: columns of [bucket, min, max, first, last]
+  const cols = {};
+  let mn = Infinity, mx = -Infinity;
+  const hallOn = sOn.hall && B().halls, hl = [];  // hall lanes: per column [bucket, AND, OR, first, last] of the code
+  if (hallOn) {
+    let cb = null, an, or, f, l;
+    for (let i = i0; i < N; i++) {
+      const bk = Math.floor(A(CH.t, i) / dtc), v = A(CH.hall, i) | 0;
+      if (bk !== cb) { if (cb !== null) hl.push(cb, an, or, f, l); cb = bk; an = or = f = v; } else { an &= v; or |= v; }
+      l = v;
+    }
+    if (cb !== null) hl.push(cb, an, or, f, l);
+  }
+  for (const [k] of SIG) {
+    if (!sOn[k] || k === 'hall') continue;
+    const c = CH[k], out = []; let cb = null, a1, a2, f, l;
+    for (let i = i0; i < N; i++) {
+      const bk = Math.floor(A(CH.t, i) / dtc), v = A(c, i);
+      if (bk !== cb) { if (cb !== null) out.push(cb, a1, a2, f, l); cb = bk; a1 = a2 = f = v; }
+      else { if (v < a1) a1 = v; if (v > a2) a2 = v; }
+      l = v;
+    }
+    if (cb !== null) out.push(cb, a1, a2, f, l);
+    for (let j = 0; j < out.length; j += 5) { if (out[j + 1] < mn) mn = out[j + 1]; if (out[j + 2] > mx) mx = out[j + 2]; }
+    cols[k] = out;
+  }
+  if (!isFinite(mn)) { mn = -1; mx = 1; }
+  // nice, sticky vertical scale
+  const key = Object.keys(cols).join() + win;
+  const span0 = Math.max(0.1, mx - mn), e0 = Math.pow(10, Math.floor(Math.log10(span0 / 4)));
+  const stp0 = [1, 2, 5, 10].map(m => m * e0).find(v => span0 / v <= 6) || e0 * 10;
+  const nLo = Math.floor(mn / stp0 - 0.15) * stp0, nHi = Math.ceil(mx / stp0 + 0.15) * stp0, now = performance.now();
+  if (yLo === null || key !== yKey || nLo < yLo || nHi > yHi) { yLo = nLo; yHi = nHi; yShrinkT = now; yKey = key; }
+  else if ((nHi - nLo) < 0.6 * (yHi - yLo)) { if (now - yShrinkT > 1500) { yLo = nLo; yHi = nHi; yShrinkT = now; } }
+  else yShrinkT = now;
+  const ymn = yLo, ymx = yHi, span = ymx - ymn;
+  const x = t => Lm + (t - tStart) / win * pw, y = v => top + (ymx - v) / span * ph;
+  g.font = '12px "Libre Franklin",sans-serif'; g.fillStyle = css('--mute'); g.strokeStyle = css('--rule'); g.lineWidth = 1;
+  const e1 = Math.pow(10, Math.floor(Math.log10(span / 4))), stp = [1, 2, 5, 10].map(m => m * e1).find(v => span / v <= 6) || e1 * 10;
+  g.textAlign = 'right';
+  for (let v = Math.ceil(ymn / stp - 1e-9) * stp; v <= ymx + 1e-9; v += stp) { g.beginPath(); g.moveTo(Lm, y(v)); g.lineTo(W - Rm, y(v)); g.stroke(); g.fillText(fmt(v, stp < 1 ? (stp < 0.1 ? 2 : 1) : 0), Lm - 4, y(v) + 4); }
+  const ts = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30].find(v => win / v <= Math.min(8, pw / 60)) || 30;  // >= 60 px per label
+  g.textAlign = 'center';
+  for (let k = 0; k * ts <= win + 1e-9; k++) { const px = x(tEnd - k * ts); g.globalAlpha = 0.35; g.beginPath(); g.moveTo(px, top); g.lineTo(px, top + ph); g.stroke(); g.globalAlpha = 1; g.fillText(k ? '−' + fmt(k * ts, ts < 1 ? 1 : 0) + ' s' : fmt(tEnd, 1) + ' s', Math.min(W - 24, Math.max(Lm + 12, px)), H - 3); }
+  g.save(); g.beginPath(); g.rect(Lm, top, pw, ph); g.clip();
+  // true values first, wide and translucent, then the firmware values on top
+  for (const pass of [1, 0]) for (const [k, col, , tru] of SIG) {
+    if (!cols[k] || tru !== pass) continue;
+    const o = cols[k];
+    g.strokeStyle = css(col); g.lineWidth = tru ? 4 : 1.5; g.globalAlpha = tru ? 0.4 : 1; g.lineJoin = 'round'; g.beginPath();
+    for (let j = 0; j < o.length; j += 5) {
+      const px = x((o[j] + 0.5) * dtc);
+      if (j === 0) g.moveTo(px, y(o[j + 3])); else g.lineTo(px, y(o[j + 3]));
+      if (o[j + 2] - o[j + 1] > 1e-9) { g.lineTo(px, y(o[j + 1])); g.lineTo(px, y(o[j + 2])); }
+      g.lineTo(px, y(o[j + 4]));
+    }
+    g.stroke();
+  }
+  g.restore(); g.globalAlpha = 1;
+  if (hallOn) {  // lanes A, B, C under the curves: high = 1 read by the firmware
+    const y0 = top + ph + 4;
+    g.textAlign = 'right'; g.fillStyle = css('--mute'); g.strokeStyle = css('--c-hall'); g.lineWidth = 1.5;
+    [[4, 'A'], [2, 'B'], [1, 'C']].forEach(([bit, nm], r) => {
+      const yl = y0 + r * LH, yv = b => yl + (b ? 1 : LH - 3);
+      g.fillText(nm, Lm - 4, yl + LH - 3); g.beginPath();
+      for (let j = 0; j < hl.length; j += 5) {
+        const px = x((hl[j] + 0.5) * dtc), f = hl[j + 3] & bit, a = hl[j + 1] & bit, o = hl[j + 2] & bit, l = hl[j + 4] & bit;
+        if (j === 0) g.moveTo(px, yv(f)); else g.lineTo(px, yv(f));
+        if (a !== o) { g.lineTo(px, yv(0)); g.lineTo(px, yv(1)); }
+        g.lineTo(px, yv(l));
+      }
+      g.stroke();
+    });
+  }
+}
+
+// ---------------------------------------------------------------- motor in the electrical frame
+const C = 150, deg = Math.PI / 180, md = (a, m = 360) => ((a % m) + m) % m;
+const P = (r, a) => [C + r * Math.cos(a), C - r * Math.sin(a)];
+function arc(r1, r2, a0, a1) {
+  const [x0, y0] = P(r2, a0), [x1, y1] = P(r2, a1), [x2, y2] = P(r1, a1), [x3, y3] = P(r1, a0);
+  return `M${x0} ${y0}A${r2} ${r2} 0 0 0 ${x1} ${y1}L${x2} ${y2}A${r1} ${r1} 0 0 1 ${x3} ${y3}Z`;
+}
+function arrow(a, len, col, w) {
+  if (len < 2) return '';
+  const [x, y] = P(len, a), [l1x, l1y] = P(len - 9, a + 0.32 * 14 / Math.max(len, 14)), [l2x, l2y] = P(len - 9, a - 0.32 * 14 / Math.max(len, 14));
+  return `<line x1="${C}" y1="${C}" x2="${x}" y2="${y}" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/><path d="M${x} ${y}L${l1x} ${l1y}L${l2x} ${l2y}Z" fill="${col}"/>`;
+}
+function hallCode(a) { const d = a / deg; return (md(d - 30) < 180 ? 4 : 0) | (md(d - 270) < 180 ? 2 : 0) | (md(d - 150) < 180 ? 1 : 0); }
+function drawMotor() {
+  const i = n - 1; if (i < 0) return;
+  const th = at(CH.th, i), thf = at(CH.thf, i), hall = at(CH.hall, i);
+  const T = css('--true'), Mc = css('--meas'), I = css('--ink'), R = css('--rule'), mu = css('--mute');
+  let h = `<circle cx="${C}" cy="${C}" r="138" fill="none" stroke="${R}" stroke-width="10"/>`;
+  for (let k = 0; k < 6; k++) {
+    if (!B().halls) break;
+    const a0 = (30 + 60 * k) * deg, a1 = a0 + 60 * deg, code = hallCode(a0 + 30 * deg), on = code === hall;
+    h += `<path d="${arc(108, 126, a0, a1)}" fill="${on ? Mc : R}" fill-opacity="${on ? 0.85 : 0.5}"/>`;
+    const [tx, ty] = P(117, a0 + 30 * deg); h += `<text x="${tx}" y="${ty + 4}" text-anchor="middle">${code}</text>`;
+  }
+  [['A', 0], ['B', 120], ['C', 240]].forEach(([nm, a], k) => {
+    const [x1, y1] = P(132, a * deg), [x2, y2] = P(146, a * deg);
+    h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${I}" stroke-width="2"/>`;
+    const ip = at([CH.ia, CH.ib, CH.ic][k], i), [px, py] = P(Math.min(100, Math.abs(ip) * 30), a * deg + (ip < 0 ? Math.PI : 0));
+    h += `<line x1="${C}" y1="${C}" x2="${px}" y2="${py}" stroke="${T}" stroke-opacity=".35" stroke-width="6" stroke-linecap="round"/>`;
+    const [lx, ly] = P(86, a * deg + 0.2); h += `<text x="${lx}" y="${ly + 4}" text-anchor="middle" fill="${mu}">${nm}</text>`;
+  });
+  const [nx, ny] = P(58, th), [sx, sy] = P(58, th + Math.PI);
+  h += `<circle cx="${C}" cy="${C}" r="62" fill="${css('--panel')}" stroke="${I}" stroke-width="1.5"/>`;
+  h += `<path d="M${P(62, th + Math.PI / 2).join(' ')}A62 62 0 0 0 ${P(62, th - Math.PI / 2).join(' ')}Z" fill="${I}" fill-opacity=".12"/>`;
+  h += `<text x="${nx}" y="${ny + 4}" text-anchor="middle">N</text><text x="${sx}" y="${sy + 4}" text-anchor="middle" fill="${mu}">S</text>`;
+  const id = at(CH.id, i), iq = at(CH.iq, i), ia = Math.hypot(id, iq), aI = th + Math.atan2(iq, id);
+  const ud = at(CH.ud, i), uq = at(CH.uq, i), aU = thf + Math.atan2(uq, ud);
+  h += arrow(aU, Math.min(100, Math.hypot(ud, uq) * 25), I, 2) + arrow(aI, Math.min(100, ia * 40), T, 4);
+  const [fx, fy] = P(132, thf), [fx2, fy2] = P(104, thf);
+  h += `<line x1="${fx}" y1="${fy}" x2="${fx2}" y2="${fy2}" stroke="${Mc}" stroke-width="4" stroke-linecap="round"/>`;
+  $('vwh').innerHTML = h;
+  if (pole) { polDraw('e', th); return; }
+  const err = md((thf - th) / deg + 180) - 180;
+  $('mnote').textContent = L().noteVec(fmt(err, 0), B().halls ? hall : null);
+}
+
+// ---------------------------------------------------------------- half-bridges: one PWM period (sim_scope)
+// the model records one whole period on request; each frame shows the latest one, like a triggered oscilloscope
+let hbD = null, hbFrozen = false, hbLast = 0;  // shown period, kept while frozen; renewed twice a second
+function hbRead() {
+  const now = performance.now();
+  if (hbFrozen && hbD || now - hbLast < 500 && hbD) return;
+  const q = M.ccall('sim_scope', 'number', [], []);
+  if (q) { hbLast = now;
+    const H = M.HEAPF32, b = q >> 2, n = H[b] | 0, h = H.slice(b, b + 13), r = H.slice(b + 13, b + 13 + n * 10);
+    hbD = {n, Ts: h[1], dt: h[2], dz: h[3], vb: h[4], D: [h[5], h[6], h[7]], en: h[8] | 0, nadc: h[9] | 0, adc: [h[10], h[11], h[12]], r};
+  }
+  if (!paused) M.ccall('sim_scope_req', null, [], []);
+}
+// state of the bridge at an instant: vector kind, then the legs in dead time (diode or node swing)
+function hbState(cs, top, bot, ibus) {
+  const X = [0, 1, 2], T = X.filter(top), Bt = X.filter(bot);
+  let k = T.length === 3 || Bt.length === 3 ? 'zero vector: freewheeling' : T.length && Bt.length ? (ibus >= 0 ? 'active vector: from the bus' : 'active vector: back to the bus') : 'dead time';
+  const e = [];  // second line: the legs in dead time
+  X.forEach(x => { if (cs[x] === 'dH' || cs[x] === 'dL') e.push(`${'ABC'[x]} ${cs[x] === 'dH' ? 'upper' : 'lower'} diode`); else if (cs[x] === 'sw') e.push(`${'ABC'[x]} node swing`); });
+  return [k, e.join(' · ')];
+}
+function drawHB() {
+  if (!M) return; hbRead();
+  const s = $('hb'), d = hbD; if (!d || !d.n) { s.innerHTML = ''; return; }
+  const I = css('--ink'), R = css('--rule'), mu = css('--mute'), cH = css('--c-vq'), cL = css('--c-ang'), cDi = css('--c-vb'), cI = css('--c-ia');
+  const Ts = d.Ts, V = Math.max(1, d.vb), us = 1e6, f = (x, k = 2) => fmt(x, k), f2 = x => fmt(x, 1);
+  const cur = (performance.now() / 6000 % 1) * Ts;  // cursor: one sweep of the period in 6 s
+  let ic = d.n - 1; for (let j = 0; j < d.n; j++) if (d.r[j * 10] >= cur) { ic = j; break; }
+  const pt = j => d.r.subarray(j * 10, j * 10 + 10);
+  // what conducts in phase x at sample j: 'H' / 'L' MOSFET, 'dH' / 'dL' body diode, 'sw' node swinging, 'off'
+  const cond = (j, x) => { const p = pt(j), stt = p[7 + x], v = p[1 + x];
+    if (!(d.en >> x & 1)) return 'off'; if (stt === 1) return 'H'; if (stt === 0) return 'L';
+    return v <= 0 ? 'dL' : v >= V ? 'dH' : 'sw'; };
+  let h = '';
+  // left: supply, three legs and the star-connected motor at the cursor instant, with the path of the current
+  const p0 = pt(ic), Xs = 14, LX = [52, 100, 148], yT = 36, yB = 292, yHd = 62, yLd = 232, yNx = [146, 165, 184], XW = 196, XS = 246, yS = 165;
+  const ii = [p0[4], p0[5], p0[6]], cs = [0, 1, 2].map(x => cond(ic, x));
+  const top = x => cs[x] === 'H' || cs[x] === 'dH', bot = x => cs[x] === 'L' || cs[x] === 'dL';
+  const flowW = a => 1.5 + Math.min(5, Math.abs(a) * 4), MIN = 0.02, dash = (performance.now() / 30) % 12;
+  const line = pts => 'M' + pts.map(q => q.join(' ')).join('L');
+  // a conducting branch: points in the direction of the current, moving dashes
+  const flow = (pts, a) => Math.abs(a) < MIN ? '' : `<path d="${line(pts)}" fill="none" stroke="${cI}" stroke-width="${flowW(a)}" stroke-linejoin="round" stroke-dasharray="6 6" stroke-dashoffset="${-dash}"/>`;
+  const rev = pts => pts.slice().reverse();
+  let g = '', fl = '';
+  // wiring: rails, supply, legs, node taps, windings
+  g += `<path d="M${Xs} ${yT}H${LX[2]} M${Xs} ${yB}H${LX[2]}" stroke="${I}" stroke-width="2"/>`;
+  g += `<path d="M${Xs} ${yT}V${yS - 16} M${Xs} ${yS + 16}V${yB}" stroke="${R}" stroke-width="2"/><path d="M${Xs - 9} ${yS - 6}h18 M${Xs - 5} ${yS + 6}h10" stroke="${I}" stroke-width="2.5"/>`;
+  g += `<text x="${Xs - 8}" y="${yT - 8}">+${f2(V)} V</text><text x="${Xs - 8}" y="${yB + 15}">0 V</text><text x="${Xs + 8}" y="${yS + 26}" class="mu">bus</text>`;
+  const dev = (cx, y, on, col, dOn) => {
+    let h2 = `<path d="M${cx} ${y + 3}h14v7 M${cx + 14} ${y + 24}v7h-14" fill="none" stroke="${R}" stroke-width="1.5"/>`;
+    h2 += `<rect x="${cx - 8}" y="${y}" width="16" height="34" rx="3" fill="${on ? col : css('--panel')}" fill-opacity="${on ? .85 : 1}" stroke="${on ? col : mu}" stroke-width="1.5"/>`;
+    h2 += `<path d="M${cx + 7} ${y + 24}h14l-7 -13z M${cx + 7} ${y + 10}h14" fill="${dOn ? cDi : css('--panel')}" stroke="${dOn ? cDi : mu}" stroke-width="1.5"/>`;
+    return h2;
+  };
+  [0, 1, 2].forEach(x => {
+    const cx = LX[x], yn = yNx[x], a = ii[x], c = cs[x];
+    g += `<path d="M${cx} ${yT}V${yB}" stroke="${R}" stroke-width="2"/>`;
+    g += `<path d="M${cx} ${yn}H${XW}" stroke="${css('--panel')}" stroke-width="6"/><path d="M${cx} ${yn}H${XW} M${XW + 26} ${yn}L${XS} ${yS}" fill="none" stroke="${R}" stroke-width="2"/>`;
+    g += `<rect x="${XW}" y="${yn - 5}" width="26" height="10" rx="2" fill="${css('--panel')}" stroke="${mu}" stroke-width="1.5"/>`;
+    g += dev(cx, yHd, c === 'H', cH, c === 'dH') + dev(cx, yLd, c === 'L', cL, c === 'dL');
+    g += `<circle cx="${cx}" cy="${yn}" r="3.5" fill="${I}"/><text x="${cx - 16}" y="${yn + 4}">${'ABC'[x]}</text>`;
+    g += `<text x="${XW - 4}" y="${yS + 52 + 13 * x}" class="mu">I${'abc'[x]} ${f(a, 2)} A</text>`;
+    // the current through this leg: high branch (natural order: + rail down to the node, i > 0), low branch (node
+    // down to 0 V, i < 0); MOSFET straight, body diode through the side branch
+    const hi = c === 'H' ? [[cx, yT], [cx, yn]] : [[cx, yT], [cx, yHd + 3], [cx + 14, yHd + 3], [cx + 14, yHd + 31], [cx, yHd + 31], [cx, yn]];
+    const lo = c === 'L' ? [[cx, yn], [cx, yB]] : [[cx, yn], [cx, yLd + 3], [cx + 14, yLd + 3], [cx + 14, yLd + 31], [cx, yLd + 31], [cx, yB]];
+    if (top(x)) fl += flow(a > 0 ? hi : rev(hi), a);
+    else if (bot(x)) fl += flow(a < 0 ? lo : rev(lo), a);
+    const wd = [[cx, yn], [XW + 26, yn], [XS, yS]];
+    fl += flow(a > 0 ? wd : rev(wd), a);
+  });
+  // rails: current along each segment, from the supply side to the legs (+: rightwards)
+  const pos = [Xs, ...LX];
+  let ibus = 0;
+  for (let k = 0; k < 3; k++) {
+    let ft = 0, fb = 0; for (let x = k; x < 3; x++) { if (top(x)) ft += ii[x]; if (bot(x)) fb += ii[x]; }
+    if (k === 0) ibus = ft;
+    const st = [[pos[k], yT], [pos[k + 1], yT]], sb = [[pos[k], yB], [pos[k + 1], yB]];
+    fl += flow(ft > 0 ? st : rev(st), ft) + flow(fb > 0 ? sb : rev(sb), fb);
+  }
+  const sup = [[Xs, yB], [Xs, yS + 6], [Xs, yS - 6], [Xs, yT]];  // through the bus: up when the bridge draws current
+  fl += flow(ibus > 0 ? sup : rev(sup), ibus);
+  g += `<circle cx="${XS}" cy="${yS}" r="3" fill="${I}"/><text x="${XW}" y="${yS + 36}">motor</text>`;
+  const [hk, he] = hbState(cs, top, bot, ibus);
+  g += `<text x="${Xs - 8}" y="${yB + 30}" class="mu">I bus ${f(ibus, 2)} A · ${hk}</text>` + (he ? `<text x="${Xs - 8}" y="${yB + 44}" class="mu">${he}</text>` : '');
+  h += g + fl;
+  // right: the period, one row per phase: gates H / L and the node voltage
+  const GX = 290, GW = 380, row = 92, gy = 24, tx = t => GX + t / Ts * GW;
+  for (let x = 0; x < 3; x++) {
+    const y0 = gy + x * row, yv = v => y0 + 62 - Math.max(-0.1, Math.min(1.1, v / V)) * 44;
+    h += `<text x="${GX - 6}" y="${y0 + 12}" text-anchor="end">${'ABC'[x]}</text><text x="${GX - 6}" y="${y0 + 26}" text-anchor="end" class="mu">${f(d.D[x] * 100, 0)} %</text>`;
+    h += `<line x1="${GX}" y1="${y0 + 62}" x2="${GX + GW}" y2="${y0 + 62}" stroke="${R}"/><line x1="${GX}" y1="${y0 + 18}" x2="${GX + GW}" y2="${y0 + 18}" stroke="${R}" stroke-dasharray="2 3"/>`;
+    // gate bars and dead-time shading from the states
+    let j0 = 0;
+    for (let j = 1; j <= d.n; j++) {
+      const a = cond(j0, x), e = j < d.n ? cond(j, x) : null;
+      if (e === a && j < d.n) continue;
+      const t0 = j0 ? d.r[(j0 - 1) * 10] : 0, t1 = d.r[(j - 1) * 10], w = Math.max(0.6, tx(t1) - tx(t0));
+      if (a === 'H') h += `<rect x="${tx(t0)}" y="${y0 + 2}" width="${w}" height="6" fill="${cH}"/>`;
+      else if (a === 'L') h += `<rect x="${tx(t0)}" y="${y0 + 72}" width="${w}" height="6" fill="${cL}"/>`;
+      else if (a !== 'off') h += `<rect x="${tx(t0)}" y="${y0 + 10}" width="${w}" height="60" fill="${cDi}" fill-opacity=".18"/>`;
+      j0 = j;
+    }
+    // node voltage
+    let pth = ''; for (let j = 0; j < d.n; j++) pth += (j ? 'L' : 'M') + tx(d.r[j * 10]).toFixed(1) + ' ' + yv(d.r[j * 10 + 1 + x]).toFixed(1);
+    h += `<path class="nv" d="${pth}" fill="none" stroke="${I}" stroke-width="1.6"/>`;
+  }
+  // ADC samples and cursor
+  for (let k = 0; k < d.nadc; k++) { const xx = tx(d.adc[k]); h += `<line x1="${xx}" y1="${gy - 6}" x2="${xx}" y2="${gy + 3 * row - 8}" stroke="${cI}" stroke-dasharray="3 3"/>`; }
+  h += `<text x="${tx(d.adc[0]) + 3}" y="${gy - 10}" fill="${cI}">ADC</text>`;
+  h += `<line x1="${tx(cur)}" y1="${gy - 4}" x2="${tx(cur)}" y2="${gy + 3 * row - 6}" stroke="${I}" stroke-opacity=".5" stroke-width="2"/>`;
+  h += `<text x="${GX}" y="${gy + 3 * row + 8}" class="mu">0</text><text x="${GX + GW}" y="${gy + 3 * row + 8}" text-anchor="end" class="mu">${f(Ts * us, 1)} µs</text>`;
+  h += `<text x="${GX + GW / 2}" y="${gy + 3 * row + 8}" text-anchor="middle" class="mu">dead time ${f(d.dt * Ts * us, 2)} µs (set ${f(d.dz * Ts * us, 2)} + switching delay)</text>`;
+  h += `<rect x="${GX}" y="${gy + 3 * row + 14}" width="10" height="4" fill="${cH}"/><text x="${GX + 14}" y="${gy + 3 * row + 20}" class="mu">high side on</text>`;
+  h += `<rect x="${GX + 95}" y="${gy + 3 * row + 14}" width="10" height="4" fill="${cL}"/><text x="${GX + 109}" y="${gy + 3 * row + 20}" class="mu">low side on</text>`;
+  h += `<rect x="${GX + 190}" y="${gy + 3 * row + 12}" width="10" height="8" fill="${cDi}" fill-opacity=".3"/><text x="${GX + 204}" y="${gy + 3 * row + 20}" class="mu">dead time</text>`;
+  h += `<line x1="${GX + 270}" y1="${gy + 3 * row + 16}" x2="${GX + 284}" y2="${gy + 3 * row + 16}" stroke="${I}" stroke-width="1.6"/><text x="${GX + 288}" y="${gy + 3 * row + 20}" class="mu">node V</text>`;
+  s.innerHTML = h;
+}
+
+$('hbfz').onclick = () => { hbFrozen = !hbFrozen; hbLast = 0; $('hbfz').textContent = hbFrozen ? '▶ Live' : '❚❚ Freeze'; $('hbfz').setAttribute('aria-pressed', hbFrozen); $('hbfz').classList.toggle('on', hbFrozen); };
+// ---------------------------------------------------------------- motor cross-section (mechanical angle)
+// hub motor: outer rotor with 2 x pole pairs magnets, inner stator with concentrated windings (27 teeth for 15 pole
+// pairs, as 9 slots / 10 poles x3), each tooth coloured by the phase it carries; halls in the air gap 120 deg
+// electrical apart: B at 0, A at 120 / pp, C at 240 / pp deg
+let PPN = 15, SL = 27, HALLS = [];
+function poly(pts) { return 'M' + pts.map(p => p.join(' ')).join('L') + 'Z'; }
+function wedge(r1, r2, a, w) { return poly([P(r2, a - w), P(r2, a + w), P(r1, a + w), P(r1, a - w)]); }
+let TPH = [];  // phase of each tooth
+function buildMech() {
+  PPN = Math.max(1, Math.round(pval('pp') || 15)); SL = Math.max(3, 3 * Math.round(2 * PPN * 0.9 / 3));
+  HALLS = [[120 / PPN, 4, 'A'], [0, 2, 'B'], [240 / PPN, 1, 'C']];
+  const MG = 2 * PPN, mp = 360 / MG, tp = 360 / SL, k = Math.min(2, tp / 13.33);  // magnet / tooth pitch [deg], tooth body scale
+  let h = `<g id="mwh"><g id="rot"><circle cx="${C}" cy="${C}" r="139" fill="none" stroke="var(--rubber)" stroke-width="14" style="stroke:var(--rubber)"/>`;
+  h += `<circle cx="${C}" cy="${C}" r="127" fill="none" style="stroke:var(--iron)" stroke-width="10"/>`;
+  h += `<circle cx="${P(139, Math.PI / 2)[0]}" cy="${P(139, Math.PI / 2)[1]}" r="3.5" fill="#fff"/>`;
+  for (let m = 0; m < MG; m++) { const a = m * mp * deg; h += `<path d="${arc(112, 121.5, a - 0.44 * mp * deg, a + 0.44 * mp * deg)}" style="fill:var(${m % 2 ? '--steel' : '--ink'})"/>`; }
+  h += `</g><circle cx="${C}" cy="${C}" r="66" fill="none" style="stroke:var(--iron)" stroke-width="12"/>`;
+  TPH = [];
+  for (let j = 0; j < SL; j++) {
+    const ad = (j - 1) * tp, a = ad * deg, e = PPN * ad * deg;
+    let ph = 0, best = -1;
+    [0, 240, 120].forEach((ax, q) => { const c = Math.abs(Math.cos(e - ax * deg)); if (c > best + 1e-9) { best = c; ph = q; } });
+    TPH.push(ph);
+    const w = 0.45 * tp, b1 = 1.9 * k, b2 = 2.4 * k;
+    h += `<path id="cl${j}" d="${wedge(73, 101, a, 0.465 * tp * deg)}" style="fill:var(${['--meas', '--true', '--ochre'][ph]})" fill-opacity=".2"/>`;
+    h += `<path d="${poly([P(109.5, a - w * deg), P(109.5, a + w * deg), P(103, a + w * deg), P(101, a + b1 * deg), P(70, a + b2 * deg), P(70, a - b2 * deg), P(101, a - b1 * deg), P(103, a - w * deg)])}" style="fill:var(--steel)"/>`;
+  }
+  h += `<circle cx="${C}" cy="${C}" r="58" style="fill:var(--panel)"/><circle cx="${C}" cy="${C}" r="15" style="fill:var(--iron)"/>`;
+  h += `<rect x="${C - 15}" y="${C - 4}" width="30" height="8" style="fill:var(--panel)"/>`;
+  for (const [a, , nm] of HALLS) { const [x, y] = P(110.8, a * deg); h += `<circle id="h${nm}" cx="${x}" cy="${y}" r="2.6" style="stroke:var(--ink)" stroke-width="1"/>`; }
+  h += `</g><g id="mpol"></g>`;  // the wheel (shrinks in the polar view), then the polar rings
+  h += `<text id="mt" x="${C}" y="${C + 36}" text-anchor="middle"></text><text id="mt2" x="${C}" y="${C - 28}" text-anchor="middle"></text>`;
+  $('mech').innerHTML = h; polReset();
+}
+function drawMech() {
+  const i = n - 1; if (i < 0) return;
+  const thm = at(CH.thm, i), hall = at(CH.hall, i);
+  if (lastThm != null) { const d = thm - lastThm; if (d < -Math.PI) turns++; else if (d > Math.PI) turns--; }
+  lastThm = thm;
+  $('rot').setAttribute('transform', `rotate(${-thm / deg} ${C} ${C})`);
+  const ip = [at(CH.ia, i), at(CH.ib, i), at(CH.ic, i)];
+  for (let j = 0; j < SL; j++) $('cl' + j).setAttribute('fill-opacity', (0.18 + 0.82 * Math.min(1, Math.abs(ip[TPH[j]]) / 2)).toFixed(2));
+  for (const [, bit, nm] of HALLS) { const e = $('h' + nm); e.style.display = B().halls ? '' : 'none'; e.style.fill = (hall & bit) ? css('--meas') : css('--panel'); }
+  $('mt').textContent = fmt(at(CH.w, i) * 60 / (2 * Math.PI), 1) + ' ' + L().rpm;
+  $('mt2').textContent = L().turn + fmt(turns + thm / (2 * Math.PI), 2);
+  if (pol) polDraw('m', thm);
+}
+
+// ---------------------------------------------------------------- polar views
+// Synchronous average of the true wheel speed and of iq / id (firmware values; true ones when the firmware does not
+// measure the currents, voltage mode) per position bin: NBM bins of the wheel turn (true mechanical angle, shown on
+// the cross-section) and NBE bins of the electrical turn (true electrical angle, shown on the vectors). Fed from every
+// loop sample while the motor is enabled and one of the two views is on; all sums fade by PFADE at each completed wheel
+// turn (the last ~5 turns count), cleared when the direction changes. Stall: the true speed falls below 20 % of the
+// mean speed (ends above 60 %).
+const NBM = 120, NBE = 72, PFADE = 0.8, TW = 2 * Math.PI;
+let pol = false, pole = false, ptot = 0, pseen = 0, pacc = null, pstall = [], pdir = 0, pturn = 0, pturns = 0, pstalled = false, plast = null, pws = 0, ptl = null, pwm = 0, pmeas = true;
+const pbins = nb => ({c:new Float64Array(nb), w:new Float64Array(nb), q:new Float64Array(nb), d:new Float64Array(nb)});
+function polReset() { pacc = {m:pbins(NBM), e:pbins(NBE)}; pstall = []; pdir = 0; pturn = 0; pturns = 0; pstalled = false; plast = null; pws = 0; ptl = null; pwm = 0; pseen = ptot; }
+function pmean(a, f) { let s = 0, k = 0; for (let b = 0; b < a.c.length; b++) if (a.c[b] > 0) { s += a[f][b] / a.c[b]; k++; } return k ? s / k : NaN; }
+function polFeed() {
+  const k = Math.min(ptot - pseen, n); pseen = ptot; if (!pacc) polReset();
+  for (let i = n - k; i < n; i++) {
+    if (!(at(CH.en, i) > 0)) { plast = null; ptl = null; pstalled = false; continue; }
+    const th = at(CH.thm, i), em = md(at(CH.th, i), TW), w = at(CH.w, i), t = at(CH.t, i);
+    let q = at(CH.miq, i), d = at(CH.mid, i); pmeas = !Number.isNaN(q);
+    if (!pmeas) { q = at(CH.iq, i); d = at(CH.id, i); }
+    const dt = ptl == null ? 0 : Math.max(0, t - ptl); ptl = t;
+    pws += (w - pws) * Math.min(1, dt / 0.3);  // speed smoothed over ~0.3 s: direction
+    if (Math.abs(pws) > 0.05) { const sg = Math.sign(pws); if (pdir && sg !== pdir) { polReset(); ptl = t; pws = w; } pdir = sg; }
+    if (plast != null) {
+      let dth = th - plast; if (dth < -Math.PI) dth += TW; else if (dth > Math.PI) dth -= TW;
+      pturn += dth;
+      if (Math.abs(pturn) >= TW) { pturn -= Math.sign(pturn) * TW; pturns++;
+        for (const a of [pacc.m, pacc.e]) for (const f of ['c', 'w', 'q', 'd']) for (let b = 0; b < a.c.length; b++) a[f][b] *= PFADE;
+        pwm = pmean(pacc.m, 'w'); }
+    }
+    plast = th;
+    for (const [a, x] of [[pacc.m, md(th, TW)], [pacc.e, em]]) {
+      const b = Math.min(a.c.length - 1, Math.floor(x / TW * a.c.length));
+      a.c[b]++; a.w[b] += w; a.q[b] += q; a.d[b] += d;
+    }
+    if (!(Math.abs(pwm) > 0.05)) continue;
+    if (!pstalled && Math.abs(w) < 0.2 * Math.abs(pwm)) { pstalled = true; pstall.push([md(th, TW), em]); if (pstall.length > 200) pstall.shift(); }
+    else if (pstalled && Math.abs(w) > 0.6 * Math.abs(pwm)) pstalled = false;
+  }
+  if (!pturns) pwm = pmean(pacc.m, 'w');  // first turn: mean of what is there
+}
+// one ring: deviation of the bin means from their mean, r0 = the mean, A = the largest deviation (at least fl);
+// bin b of nb at the drawing angle off + its position
+function pring(a, f, r0, A, fl, col, off) {
+  const nb = a.c.length, v = [];
+  for (let b = 0; b < nb; b++) v.push(a.c[b] > 0 ? a[f][b] / a.c[b] : NaN);
+  const ok = v.filter(x => !Number.isNaN(x)), m = ok.length ? ok.reduce((s, x) => s + x, 0) / ok.length : NaN;
+  let S = fl; for (const x of ok) S = Math.max(S, Math.abs(x - m));
+  let d = '', pen = false;
+  for (let b = 0; b <= nb; b++) {
+    const x = v[b % nb]; if (Number.isNaN(x)) { pen = false; continue; }
+    const [px, py] = P(r0 + A * (x - m) / S, off + (b + 0.5) / nb * TW);
+    d += (pen ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1); pen = true;
+  }
+  const h = `<circle cx="${C}" cy="${C}" r="${r0}" fill="none" style="stroke:var(${col})" stroke-width=".8" stroke-dasharray="2 3" opacity=".7"/>`
+    + `<path d="${d}" fill="none" style="stroke:var(${col})" stroke-width="1.8" stroke-linejoin="round"/>`;
+  return {h, m, S};
+}
+// rings of speed, iq, id at 84 / 106 / 128 (±9) around the shrunk drawing, stalls at 144, cursor at the angle cur
+function polSvg(a, sel, off, cur) {
+  const r = [84, 106, 128], A = 9, rs = 144;
+  const g = [pring(a, 'w', r[0], A, 0.005, '--true', off), pring(a, 'q', r[1], A, 0.005, '--meas', off), pring(a, 'd', r[2], A, 0.005, '--ochre', off)];
+  let h = g.map(x => x.h).join('');
+  for (const s of pstall) { const [x, y] = P(rs, off + s[sel]); h += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" style="fill:var(--warn)" opacity=".85"/>`; }
+  const [x1, y1] = P(r[0] - A - 6, off + cur), [x2, y2] = P(rs + 4, off + cur);
+  h += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" style="stroke:var(--ink)" stroke-width="1" opacity=".55"/>`;
+  return {h, g};
+}
+// k 'm': cross-section, wheel turn (the wheel mark is at the top for angle 0); 'e': vectors, electrical turn (angle as drawn)
+let pslow = 0;
+function polDraw(k, ang) {
+  polFeed();
+  const now = performance.now(); if (now - pslow < 125) return; pslow = now;  // 8 redraws a second
+  const m = k === 'm' ? polSvg(pacc.m, 0, Math.PI / 2, ang) : polSvg(pacc.e, 1, 0, md(ang, TW));
+  $(k === 'm' ? 'mpol' : 'vpol').innerHTML = m.h;
+  // legend: the largest deviation of each ring (its scale); the means and sources are in the note under it
+  const g = m.g, nm = [['Speed', '--true', 'rad/s', 2], ['iq', '--meas', 'A', 2], ['id', '--ochre', 'A', 2]];
+  let h = '';
+  nm.forEach(([t, c, u, dg], j) => { h += `<span><i style="background:var(${c})"></i><span>${t} <small>±${fmt(g[j].S, dg)} ${u}</small></span></span>`; });
+  h += `<span><i style="background:var(--warn);height:7px;width:7px;border-radius:50%"></i><span>Stalls ${pstall.length}</span></span><button id="spolr">Reset</button>`;
+  $('legp').innerHTML = h; $('spolr').onclick = () => { polReset(); pslow = 0; };
+}
+// classes, legends and note of the view shown (called on a toggle and on a view change)
+function polShow() {
+  $('mwrap').classList.toggle('pol', pol); $('vwrap').classList.toggle('pol', pole);
+  if (!pol && $('mpol')) $('mpol').innerHTML = ''; if (!pole) $('vpol').innerHTML = '';  // mpol: built with the cross-section
+  const on = view === 'mech' ? pol : view === 'vec' ? pole : false;
+  $('spol').hidden = view !== 'mech' && view !== 'vec'; $('spol').classList.toggle('on', on); $('spol').setAttribute('aria-pressed', on);
+  $('legm').hidden = view !== 'mech' || pol; $('legv').hidden = view !== 'vec' || pole; $('legp').hidden = !on;
+  if (on) $('mnote').textContent = view === 'mech' ? L().notePol : L().notePolE;
+  else if (view === 'mech') $('mnote').textContent = B().halls ? L().noteMech : L().noteMechNH;
+  pslow = 0;
+}
+function polSet(k, on) {
+  if (on && !pol && !pole) polReset();  // the sums are fed only while a polar view is on
+  if (k === 'm') pol = on; else pole = on;
+  polShow();
+}
+$('spol').onclick = () => view === 'mech' ? polSet('m', !pol) : polSet('e', !pole);  // one button: the polar view of the view shown
+
+// ---------------------------------------------------------------- sound
+// Sound of the motor, synthesised from the true state of the model (not recorded): torque ripple (true iq averaged
+// over each firmware loop, high-passed), radial force (|i|^2) and the PWM whine at the PWM frequency, its level from
+// the current ripple Vbus / (8 L f_pwm) and the modulation depth. Sim time is played at the sim speed: at x0.25
+// every frequency is 4x lower. A PWM frequency above ~20 kHz is above hearing (and the audio band): silent.
+let actx = null, vol = null, sndOn = false, aNext = 0, aPrev = null, hpq = [0, 0], hpe = [0, 0], pwmPh = 0;
+function highPass(z, x, a) { const y = a * (z[1] + x - z[0]); z[0] = x; z[1] = y; return y; }
+function sound(k, dt) {
+  if (!sndOn || !actx || k <= 0) { aPrev = null; return; }
+  const sr = actx.sampleRate, nOut = Math.round(dt * sr), now = actx.currentTime;
+  if (aNext - now > 0.25) return;  // too far ahead (tab was hidden): drop rather than lag
+  const a = Math.exp(-2 * Math.PI * 25 / sr);  // 25 Hz high pass
+  const i1 = n - k, ab = actx.createBuffer(1, nOut, sr), d = ab.getChannelData(0);
+  const prev = aPrev || {q: at(CH.iqa, i1), e: at(CH.i2a, i1)};
+  const iL = n - 1, en = at(CH.en, iL) > 0, vb = st ? st[9] : 12, Ld = pval('Ld') || 4e-4;
+  const m = Math.min(1, Math.hypot(at(CH.uq, iL), at(CH.ud, iL)) / (vb / Math.sqrt(3)));
+  const rip = vb / (8 * Ld * pwmHz()) * (0.25 + m * (1 - m)) * 2;  // peak ripple current [A], rough
+  const fp = pwmHz() * speed, wp = 2 * Math.PI * fp / sr, ap = en && fp < sr / 2 ? 0.05 * Math.min(2, rip / 0.5) : 0;
+  for (let j = 0; j < nOut; j++) {
+    const pos = (j + 1) / nOut * k - 1, i = Math.floor(pos), f = pos - i;  // linear interpolation over the loop samples
+    const q0 = i < 0 ? prev.q : at(CH.iqa, i1 + i), q1 = at(CH.iqa, i1 + Math.min(k - 1, i + 1));
+    const e0 = i < 0 ? prev.e : at(CH.i2a, i1 + i), e1 = at(CH.i2a, i1 + Math.min(k - 1, i + 1));
+    const q = q0 + (q1 - q0) * f, e = e0 + (e1 - e0) * f;
+    pwmPh += wp; if (pwmPh > 6.283185307) pwmPh -= 6.283185307;
+    d[j] = Math.tanh(1.4 * highPass(hpq, q, a) + 0.25 * highPass(hpe, e, a) + ap * Math.sin(pwmPh));
+  }
+  aPrev = {q: at(CH.iqa, n - 1), e: at(CH.i2a, n - 1)};
+  const src = actx.createBufferSource(); src.buffer = ab; src.connect(vol);
+  const t0 = Math.max(now + 0.06, aNext); src.start(t0); aNext = t0 + nOut / sr;
+}
+function sndLabel() { $('snd').textContent = phone ? (sndOn ? '🔊' : '🔇') : sndOn ? 'Sound on' : 'Sound off'; }  // phone: room for the console button
+$('snd').onclick = async () => {
+  if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; actx = new AC(); vol = actx.createGain(); vol.gain.value = +$('vol').value; vol.connect(actx.destination); }
+  sndOn = !sndOn;
+  if (sndOn) await actx.resume(); else { aNext = 0; aPrev = null; }
+  sndLabel(); $('snd').classList.toggle('on', sndOn); $('snd').setAttribute('aria-pressed', sndOn);
+};
+$('vol').oninput = e => { if (vol) vol.gain.value = +e.target.value; };
+
+// ---------------------------------------------------------------- read-back and status
+let lastTxt = 0, slow = true;  // numbers refreshed 8 times a second: readable digits
+function sync() {
+  if (!prm) return;
+  const act = document.activeElement;
+  if (act !== $('smc')) $('smc').value = prm[PRM.mc];
+  if (act !== $('smt')) $('smt').value = prm[PRM.mt];
+  document.querySelectorAll('#cpid input[data-f]').forEach(i => { if (i !== act && !i.classList.contains('dirty')) i.value = num(prm[PRM.pid[pidSel] + PIDF.indexOf(i.dataset.f)]); });
+  document.querySelectorAll('#app input[data-g]').forEach(i => {
+    const no = Number.isNaN(prm[+i.dataset.g]);  // not in this build (plain SimpleFOC: no dead-time compensation)
+    if (i.hidden !== no) { i.hidden = no; if (i.previousElementSibling) i.previousElementSibling.hidden = no; }
+    if (!no && i !== act && !i.classList.contains('dirty')) i.value = num(prm[+i.dataset.g]); });
+  const po = popOpen(); if (po && po.id === 'lim') limAct(); else if (po && po.id === 'tun') tunSync();
+  const en = prm[PRM.en] > 0; for (const b of [$('sen'), $('pen')]) { b.textContent = en ? (b.id === 'pen' ? 'Disable' : L().sDis) : (b.id === 'pen' ? 'Enable' : L().sEn); b.classList.toggle('run', en); }
+}
+function draw() {
+  const now = performance.now(); slow = now - lastTxt > 125; if (slow) lastTxt = now;
+  if (view === 'graph') drawGraph(); else if (view === 'mech') drawMech(); else if (view === 'hb') drawHB(); else drawMotor(); sync();
+  if (slow) miniShow();
+  if (!st || !n || !slow) return;
+  const i = n - 1, en = st[11] > 0, f = st[5] | 0;
+    sigVals(i);
+  psuShow(i);
+  // firmware loop rate (loopFOC + move per second of sim time, as XP measures on a board); speed when not real time
+  const lr = loopHz ? (loopHz >= 1000 ? fmt(loopHz / 1000, 2) + ' kHz' : fmt(loopHz, 0) + ' Hz') : '–';
+  $('stat').textContent = (phone ? lr + (lateness > 0.97 ? '' : ' ×' + fmt(lateness * speed, 2))
+    : L().loopr + lr + ' · ' + (lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2))) + (replay ? L().replay : '');
+  $('ban').classList.toggle('show', f > 0 && !en); $('bant').textContent = (L().fault[f] || (L().faultN + f)).replace('{I}', prm ? +prm[47].toFixed(2) : '?').replace('{S}', prm ? +prm[46].toFixed(2) : '?');
+}
+
+// ---------------------------------------------------------------- configuration tabs (PID + hardware model)
+const pval = k => over[k] != null && !fixedFw(k) ? over[k] : defs[k];
+const pwmHz = () => pval('pwm') || 16000;
+function buildConfig() {
+  const l = L();
+  loadSync();
+  const tabs = sheetTabs || (!phone ? ['pid', 'gen', 'motor', 'mech', 'sensor', 'supply', 'board', 'pwm', 'cs'] : pane === 'fw' ? ['pid', 'gen'] : ['motor', 'mech', 'sensor', 'supply', 'board', 'pwm', 'cs']);
+  if (!tabs.includes(ctab)) ctab = tabs[0];
+  $('cfgL').textContent = !phone ? l.sCfg : pane === 'fw' ? 'Firmware (as on the board)' : 'Simulated hardware';
+  $('ctabs').innerHTML = tabs
+    .map(t => `<button role="tab" data-c="${t}" class="${t === ctab ? 'on' : ''}" aria-selected="${t === ctab}">${l.ctabs[t]}${MT[t] && MT[t].some(p => over[p.k] != null) ? ' •' : ''}</button>`).join('');
+  modBar();
+  $('cpid').hidden = ctab !== 'pid'; $('cgen').hidden = ctab !== 'gen'; $('cmodel').hidden = ctab === 'pid' || ctab === 'gen';
+  $('smc').innerHTML = l.mc.map((nm, k) => `<option value="${k}"${k < 3 && !B().closed ? ' disabled' : ''}>${nm}${k < 3 && !B().closed ? l.noSens : ''}</option>`).join('');
+  $('smt').innerHTML = l.mt.map((nm, k) => `<option value="${k}">${nm}</option>`).join('');
+  if (prm) { $('smc').value = prm[PRM.mc]; $('smt').value = prm[PRM.mt]; }  // rebuilt options keep the mode (also when the board is off)
+  $('spid').innerHTML = ['V', 'A', 'Q', 'D'].map((k, i) => `<option value="${k}"${k === pidSel ? ' selected' : ''}>${l.pid[i]}</option>`).join('');
+  $('mhelp').hidden = ctab === 'pid' || ctab === 'gen'; $('mhelp').textContent = help ? l.helpOff : l.helpOn;
+  if (ctab === 'pid' || ctab === 'gen') return;
+  const pre = TABS_OF.board.includes(ctab) ? BOARDS[board] : MOTORS[motor];
+  $('mtn').textContent = (ctab === 'sensor' ? l.mtn.sensor[sensor] : l.mtn[ctab]) + (ctab === 'supply' ? ' (' + pre.name + ')' : ' — ' + pre.name + ': ' + pre.src);  // supply: not the board's
+  $('mcopy').hidden = ctab !== 'motor'; $('modn').hidden = !['board', 'pwm', 'cs'].includes(ctab);
+  const srcRow = ctab !== 'supply' ? '' : `<label class="sl"><span>${l.src}</span><select id="msrc" style="grid-column:2/4">${
+    ['lab', 'bat', 'custom'].map(k => `<option value="${k}"${k === src ? ' selected' : ''}>${l.srcs[k]}</option>`).join('')}</select></label>
+    <p class="note" style="margin:0">${l.srcn[src]}</p>`;
+  // a parameter the build does not have (sim_get NaN: firmware side of the simulated board on a real board profile) is not shown
+  const shown = p => !Number.isNaN(defs[p.k]) && !(p.k === 'shunt' && rdsSense()) && !fixedFw(p.k) && (!p.src || src === 'custom') && (ctab !== 'sensor' || (p.enc ? sensor === 'encoder' : p.mag ? sensor === 'magnetic' : B().halls));
+  $('model').innerHTML = srcRow + MT[ctab].filter(shown).map(p => { const v = pval(p.k) * p.sc;
+    const rs = p.k === 'rds' && rdsSense(), fw = p.fw || rs;  // R_ds_on read across: also the firmware's sense resistance
+    const h = rs ? p.h + ' Also the sense resistance of the firmware (Current sense: read across the MOSFETs).' : p.h;
+    const inp = p.chk ? `<input type="checkbox" id="m_${p.k}"${v > 0 ? ' checked' : ''} style="justify-self:start;width:20px;height:20px"><output id="o_${p.k}"></output>`
+      : `<input type="range" id="m_${p.k}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><output id="o_${p.k}">${fmt(v, p.d)} ${p.u}</output>`;
+    return `<label class="sl"><span title="${h || ''}">${p.n}${fw ? ' ↻' : ''}${over[p.k] != null ? ' •' : ''}</span>${inp}</label>` + (help && h ? `<p class="ph">${h}</p>` : ''); }).join('');
+  if ($('msrc')) $('msrc').onchange = e => {
+    src = e.target.value;
+    const ps = SOURCES[src];
+    if (ps) for (const k in ps) { if (ps[k] === defs[k]) delete over[k]; else over[k] = ps[k]; if (M) M.ccall('sim_set', 'number', ['string', 'number'], [k, ps[k]]); }
+    saveHash(); buildConfig();
+  };
+  for (const p of MT[ctab]) if ($('m_' + p.k)) $('m_' + p.k).oninput = e => {
+    const d = p.chk ? (e.target.checked ? 1 : 0) : +e.target.value, v = d / p.sc;
+    if (!p.chk) $('o_' + p.k).textContent = fmt(d, p.d) + ' ' + p.u;
+    over[p.k] = v; if (M && !p.fw) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, v]);
+    const lab = e.target.previousElementSibling; if (!lab.textContent.endsWith(' •')) lab.textContent += ' •';
+    saveHash(); modBar();
+    const tb = document.querySelector(`#ctabs button[data-c="${ctab}"]`); if (tb && !tb.textContent.endsWith(' •')) tb.textContent += ' •';
+  };
+  for (const p of MT[ctab]) if ((p.fw || (p.k === 'rds' && rdsSense())) && $('m_' + p.k)) $('m_' + p.k).onchange = () => { restart(); if (p.k === 'rds_sense') buildConfig(); };  // firmware setting: new start-up
+}
+$('mtn').onclick = () => { if (sheetTabs) $('mtn').classList.toggle('open'); };
+$('ctabs').onclick = e => { const b = e.target.closest('button'); if (b) { ctab = b.dataset.c; buildConfig(); } };
+$('mreset').onclick = () => {
+  let fw = false;
+  for (const p of MT[ctab]) if (over[p.k] != null) { delete over[p.k]; if (p.fw) fw = true; else if (M) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, defs[p.k]]); }
+  if (ctab === 'supply') src = 'lab';
+  saveHash();
+  if (fw) restart(); else buildConfig();
+};
+// all modified parameters: count and names, reset all (new start-up), link with the configuration, help lines
+function modBar() {
+  const ks = MKEYS.filter(k => over[k] != null), l = L();
+  $('mmod').textContent = ks.length ? l.nmod(ks.length) + ': ' + ks.map(k => Object.values(MT).flat().find(p => p.k === k).n).join(', ') : l.nmod0;
+  $('mall').disabled = !ks.length;
+}
+$('mall').onclick = () => { over = {}; src = 'lab'; fwSet = {}; keepCtl = false; userEn = 1; saveHash(); restart(); };
+$('mhelp').onclick = () => { help = !help; try { localStorage.setItem('benchsim.help', help ? '1' : '0'); } catch (e) {} buildConfig(); };
+$('mlink').onclick = async () => {
+  saveHash();
+  try { await navigator.clipboard.writeText(location.href); $('mlink').textContent = L().linkOk; }
+  catch (e) { $('mlink').textContent = L().linkNo; }
+  setTimeout(() => { $('mlink').textContent = L().mlink; }, 1800);
+};
+$('mcopy').onclick = () => sendAll(['MR' + +pval('R').toFixed(4), 'MID' + +pval('Ld').toFixed(7), 'MIQ' + +pval('Lq').toFixed(7), 'MK' + +pval('kv').toFixed(2)]);
+
+// ---------------------------------------------------------------- controls (Studio)
+function commit(i) {  // Enter / leaving a changed field: one Commander command, the value is then read back
+  const v = parse(i.value); i.classList.remove('dirty');
+  if (isFinite(v)) send((i.dataset.f ? 'M' + (i.dataset.pid || pidSel) + i.dataset.f : i.dataset.c) + v);
+}
+function bindIn(i) {
+  i.oninput = () => i.classList.add('dirty');
+  i.onkeydown = e => { if (e.key === 'Enter') { commit(i); i.blur(); } else if (e.key === 'Escape') { i.classList.remove('dirty'); i.blur(); } };
+  i.onblur = () => { if (i.classList.contains('dirty')) commit(i); };
+}
+document.querySelectorAll('#app .kv input, #stg').forEach(i => { if (i.id !== 'sinc') bindIn(i); });
+// Limits pop-up (Target card): the same firmware values as the General tab, at hand; the limits that bound the current
+// mode in SimpleFOC dev are marked: torque output = voltage limit (voltage torque) or current limit (current modes,
+// also the velocity PID output); angle (and angle open loop) adds the velocity limit
+const LIMN = {c:'current', v:'velocity', u:'voltage'};
+function limAct() {
+  if (!prm) return;
+  const mc = prm[PRM.mc], tq = prm[PRM.mt] === 0 ? 'u' : 'c', on = (mc === 2 || mc === 4) ? ['v', tq] : [tq];
+  document.querySelectorAll('#lim [data-l]').forEach(e => e.classList.toggle('act', on.includes(e.dataset.l)));
+  $('limn').textContent = 'Marked: what bounds ' + L().mc[mc].toLowerCase() + ' control with ' + L().mt[prm[PRM.mt]] + ' torque (' + on.map(k => LIMN[k]).join(' and ') + ' limit)' + (tq === 'c' ? '; the voltage limit still caps the current PI output.' : '.') + ' Cuts: 0 = off.';
+}
+// Tuning pop-up: the PID of the loops the current mode runs (the PID tab has all four)
+let tunKey = '';
+function tunRows() {
+  const mc = prm[PRM.mc], mt = prm[PRM.mt], cur = mt === 1 ? ['Q'] : mt === 2 ? ['Q', 'D'] : [];
+  return mc === 0 ? cur : mc === 1 ? ['V', ...cur] : mc === 2 ? ['A', 'V', ...cur] : [];
+}
+function tunBuild() {
+  if (!prm) return;
+  const rows = tunRows(), l = L(), mc = prm[PRM.mc], G = phone ? [['P', 'I', 'F'], ['D', 'R']] : [['P', 'I', 'D', 'R', 'F']];  // phone: D and ramp below
+  tunKey = prm[PRM.mc] + '/' + prm[PRM.mt];
+  const nm = k => l.pid[['V', 'A', 'Q', 'D'].indexOf(k)], n = G[0].length;
+  $('tunb').innerHTML = (!rows.length ? '' : `<div class="pt" style="grid-template-columns:auto repeat(${n - 1},minmax(0,1fr)) minmax(0,1.4fr)">` + G.map(F =>
+    '<span></span>' + F.map(f => `<b>${{R:'Ramp', F:'Tf'}[f] || f}</b>`).join('') + '<span></span>'.repeat(n - F.length) +
+    rows.map(k => `<span>${nm(k)}</span>` + F.map(f => `<input data-pid="${k}" data-f="${f}" inputmode="decimal" autocomplete="off" aria-label="${nm(k)} ${f}">`).join('') + '<span></span>'.repeat(n - F.length)).join('')).join('') + '</div>')
+    + (rows.includes('V') ? `<div class="kv" style="margin-top:8px"><span>Motion downsample</span><input data-g="28" data-c="MCD" inputmode="decimal" autocomplete="off" aria-label="Motion downsample"></div>` : '');
+  $('tunb').querySelectorAll('input').forEach(bindIn); const md = $('tunb').querySelector('[data-g]'); if (md) md.value = num(prm[28]);
+  $('tunn').textContent = rows.length ? 'Firmware values (MVP…, MQI…), read back. Ramp: output ramp, Tf: low pass filter time constant [s]. Output limits: Limits.' + (rows.includes('V') ? ' Motion downsample: velocity / angle loop run every n+1 loops (MCD).' : '')
+    : mc >= 3 ? 'Open loop: no controller, the motor follows the target.' : 'Voltage torque: no controller, the target is the q voltage.';
+  tunSync();
+}
+function tunSync() {
+  if (prm[PRM.mc] + '/' + prm[PRM.mt] !== tunKey) return tunBuild();
+  const act = document.activeElement;
+  $('tunb').querySelectorAll('input[data-pid]').forEach(i => { if (i !== act && !i.classList.contains('dirty')) i.value = num(prm[PRM.pid[i.dataset.pid] + PIDF.indexOf(i.dataset.f)]); });
+}
+// Load pop-up (motor card): the model load torque, as the Mechanics tab
+function loadSync() { const v = pval('tl'); if (v == null) return; $('ldr').value = v; $('ldo').textContent = fmt(v, 2) + ' N·m'; $('sload').textContent = v > 0 ? 'Load •' : 'Load'; }
+function setLoad(v) {
+  if (v === defs.tl) delete over.tl; else over.tl = v;
+  if (M) M.ccall('sim_set', 'number', ['string', 'number'], ['tl', v]);
+  saveHash(); loadSync(); if (ctab === 'mech') buildConfig();
+}
+$('ldr').oninput = e => setLoad(+e.target.value);
+$('ld0').onclick = () => setLoad(0);
+// phone: the board, motor, sensor and supply settings in a sheet over the page (the Configuration card, moved), so that
+// the motor stays in view; on a computer the Configuration card below does that
+const SHEETS = {console:['Console', null], supply:['Supply', ['supply']], board:['Board', ['board', 'pwm', 'cs']], motor:['Motor', ['motor', 'mech']], sensor:['Sensor', ['sensor']]};
+let sheetTabs = null, sheetHome = null;
+// the console sheet holds the command line card; the sensor sheet also the Sensor zero button (no other place on a phone)
+function sheetStart(k) {
+  $('sheetT').textContent = SHEETS[k][0]; sheetHome = [];
+  const put = el => { sheetHome.push([el, el.parentNode, el.nextSibling]); $('sheetb').appendChild(el); };
+  if (k === 'console') { put(document.querySelector('.col.cli')); $('log').scrollTop = $('log').scrollHeight; return; }
+  sheetTabs = SHEETS[k][1]; ctab = sheetTabs[0];
+  if (k === 'sensor') put($('szero'));
+  put($('cfgC')); buildConfig();
+}
+function sheetEnd() {
+  const cfg = sheetTabs; sheetTabs = null;
+  while (sheetHome && sheetHome.length) { const [el, p, nx] = sheetHome.pop(); p.insertBefore(el, nx); }
+  sheetHome = null; if (cfg) buildConfig();
+}
+// pop-ups: one open at a time, next to its button on a computer, a sheet above the panel bar on a phone; non-modal
+let popBtn = null;
+const popOpen = () => document.querySelector('.pop:not([hidden])');
+function popPlace() {
+  const p = popOpen(); if (phone || !p || !popBtn) return;
+  const b = popBtn.getBoundingClientRect(), w = p.offsetWidth;
+  p.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.right - w)) + 'px'; p.style.top = (b.bottom + 6) + 'px';
+}
+function popClose(focus) {
+  const p = popOpen(); if (!p) return;
+  p.querySelectorAll('input.dirty').forEach(i => commit(i));
+  p.hidden = true; if (p.id === 'sheet') sheetEnd();
+  if (popBtn) { popBtn.setAttribute('aria-expanded', false); if (focus) popBtn.focus(); } popBtn = null;
+}
+function popShow(id, btn) {
+  const same = popBtn === btn; popClose(); if (same) return;
+  popBtn = btn; btn.setAttribute('aria-expanded', true); $(id).hidden = false;
+  if (id === 'lim') limAct(); else if (id === 'tun') tunBuild(); else if (id === 'pload') loadSync(); else if (id === 'sheet') sheetStart(btn.dataset.sheet);
+  popPlace();
+}
+$('slim').onclick = e => popShow('lim', e.currentTarget);
+$('stun').onclick = e => popShow('tun', e.currentTarget);
+$('sload').onclick = e => popShow('pload', e.currentTarget);
+document.querySelectorAll('.gear').forEach(b => b.onclick = () => popShow('sheet', b));  // incl. the console (>_)
+document.querySelectorAll('.popx').forEach(b => b.onclick = () => popClose(true));
+document.addEventListener('pointerdown', e => { const p = popOpen(); if (p && !p.contains(e.target) && !(popBtn && popBtn.contains(e.target))) popClose(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && popOpen() && !(e.target.classList && e.target.classList.contains('dirty'))) popClose(true); });
+addEventListener('scroll', popPlace, {passive:true});
+addEventListener('resize', popPlace);
+$('smc').onchange = e => send('MC' + e.target.value);
+$('smt').onchange = e => send('MT' + e.target.value);
+$('spid').onchange = e => { pidSel = e.target.value; document.querySelectorAll('#cpid input').forEach(i => i.classList.remove('dirty')); };
+$('sen').onclick = $('pen').onclick = () => send(prm && prm[PRM.en] > 0 ? 'ME0' : 'ME1');
+$('slearn').onclick = () => { if (learn || !M) return; learn = {i:0, until:null}; $('slearn').disabled = true; learnNote('Starting…'); };
+$('szero').onclick = () => { if (prm) send('MSM' + +(prm[PRM.soff] + prm[PRM.ang]).toFixed(4)); };
+$('sztg').onclick = () => send('M0');
+document.querySelectorAll('.jog button').forEach(b => b.onclick = () => {
+  if (!prm) return;
+  const j = +b.dataset.j, inc = parse($('sinc').value) || 0, angle = prm[PRM.mc] === 2 || prm[PRM.mc] === 4;
+  send('M' + +(j === 0 ? (angle ? prm[PRM.ang] : 0) : prm[PRM.tg] + j * inc).toFixed(4));
+});
+function buildGraphCtl() {
+  const l = L();
+  // column beside the graph; phone: only the checked signals, ＋ opens the full list
+  $('ssig').innerHTML = SIG.filter(([k]) => k !== 'hall' || B().halls).map(([k, col, , dash]) => `<label><input type="checkbox" data-s="${k}"${sOn[k] ? ' checked' : ''}><i class="${dash ? 'dash' : ''}" style="background:var(${col});color:var(${col})"></i><span>${l.sig[k]}</span><b class="sv" id="sv_${k}"></b><small class="st" id="st_${k}"></small></label>`).join('') + `<button id="spick" aria-expanded="${$('ssig').classList.contains('pick')}">${$('ssig').classList.contains('pick') ? '✓ Done' : '＋ Signals'}</button>`;
+  $('swins').innerHTML = [1, 4, 10, 30].map(w => `<button data-w="${w}" class="${w === sWin && !sAllView ? 'on' : ''}">${w} s</button>`).join(' ');
+  $('spds').innerHTML = [1, 0.25, 0.05].map(v => `<button data-s="${v}" class="${v === speed ? 'on' : ''}">×${fmt(v, v < 1 ? 2 : 0)}</button>`).join(' ');
+  $('sstop').textContent = paused ? l.sStart : l.sStop; $('sstop').classList.toggle('on', paused);
+  $('spause').textContent = sFreeze ? l.resume : l.pause; $('spause').classList.toggle('on', sFreeze); $('sall').classList.toggle('on', sAllView);
+}
+$('ssig').onclick = e => { if (e.target.id !== 'spick') return; $('ssig').classList.toggle('pick'); buildGraphCtl(); if (st && n) sigVals(n - 1); };
+$('ssig').onchange = e => { const c = e.target.closest('input'); if (c) { sOn[c.dataset.s] = c.checked; if (st && n) sigVals(n - 1); } };
+// legend values (8 per second): mean over the last 0.1 s (last sample for the target and the angle); velocity and Cq
+// also give the true value of the simulated motor ("true": the model, what a perfect instrument would read; the
+// other value is what the firmware computes from its sensors)
+const PAIR = {west:'w', miq:'iq', mia:'ia'}, AC = {ia:1, mia:1};  // phase currents (AC): RMS over 0.1 s
+function sigVals(i) {
+  const t1 = at(CH.t, i) - 0.1, mean = c => { let a = 0, k = 0; for (let j = i; j >= 0 && at(CH.t, j) > t1; j--) { a += at(c, j); k++; } return k ? a / k : at(c, i); },
+    rms = c => { let a = 0, k = 0; for (let j = i; j >= 0 && at(CH.t, j) > t1; j--) { a += at(c, j) ** 2; k++; } return k ? Math.sqrt(a / k) : Math.abs(at(c, i)); };
+  for (const [k] of SIG) {
+    const e = $('sv_' + k); if (!e) continue;
+    const e2 = $('st_' + k);
+    if (!sOn[k]) { e.textContent = ''; e2.textContent = ''; continue; }
+    if (k === 'hall') { const h = at(CH.hall, i) | 0; e.textContent = h + ' (' + h.toString(2).padStart(3, '0') + ')'; e2.textContent = ''; continue; }
+    const v = k === 'tg' || k === 'ang' ? at(CH[k], i) : AC[k] ? rms(CH[k]) : mean(CH[k]);
+    // voltage torque mode: SimpleFOC does not measure the currents (Cq / Cd keep an old value)
+    const nm = (k === 'miq' || k === 'mid') && prm && prm[PRM.mt] === 0;
+    e.textContent = nm ? '–' : fmt(v, 2); e.title = nm ? L().notMeas : ''; e2.textContent = PAIR[k] ? 'true ' + fmt((AC[k] ? rms : mean)(CH[PAIR[k]]), 2) : '';
+  }
+}
+$('swins').onclick = e => { const b = e.target.closest('button'); if (!b) return; sWin = +b.dataset.w; sAllView = false; buildGraphCtl(); };
+$('spds').onclick = e => { const b = e.target.closest('button'); if (!b) return; speed = +b.dataset.s; buildGraphCtl(); };
+$('sstop').onclick = () => { paused = !paused; buildGraphCtl(); };
+$('spause').onclick = () => { sFreeze = !sFreeze; buildGraphCtl(); };
+$('sall').onclick = () => { sAllView = !sAllView; buildGraphCtl(); };
+function restart() { if (!psuOn) { psuPower(true); return; } boot().catch(e => { $('load').textContent = L().err + e; }); }
+$('srst').onclick = restart;
+$('info').onclick = () => $('about').showModal();
+$('rearm').onclick = () => sendAll(['XC', 'ME1']);
+function sendCmdLine() { const c = $('cmd').value.trim(); if (c) { send(c); hist.push(c); hp = hist.length; } $('cmd').value = ''; }
+$('ssend').onclick = sendCmdLine;
+$('sclr').onclick = () => { $('log').textContent = ''; };
+$('slist').onclick = () => send('?');
+$('cmd').onkeydown = e => {
+  if (e.key === 'Enter') sendCmdLine();
+  else if (e.key === 'ArrowUp' && hp > 0) { e.target.value = hist[--hp]; e.preventDefault(); }
+  else if (e.key === 'ArrowDown') { hp = Math.min(hist.length, hp + 1); e.target.value = hist[hp] || ''; }
+};
+$('views').onclick = e => { const b = e.target.closest('button'); if (!b) return; view = b.dataset.v;
+  document.querySelectorAll('#views button').forEach(x => x.classList.toggle('on', x === b));
+  $('vgraph').hidden = view !== 'graph'; $('vmot').hidden = view === 'graph';
+  $('mech').toggleAttribute('hidden', view !== 'mech'); $('mwrap').hidden = view !== 'mech'; $('vwrap').hidden = view !== 'vec'; $('hb').toggleAttribute('hidden', view !== 'hb'); $('hbfz').hidden = view !== 'hb';  // SVG: no .hidden property
+  polShow(); if (view === 'hb') $('mnote').textContent = L().noteHb; };
+$('views').querySelector('[data-v="mech"]').click();  // the motor view first, by default
+
+// custom commands: default list (bench commands) until the user changes it
+const ccList = () => cc || CC_DEF;
+const ccCmd = c => c === 'DB*' ? 'DB1.8' : c;
+const ccCtl = () => prm ? (lib === 'dev' ? `MLU${+prm[31].toFixed(3)};` : '') + `DB${+prm[48].toFixed(3)};MT${prm[PRM.mt]};MC${prm[PRM.mc]};M${+prm[PRM.tg].toFixed(4)};ME${prm[PRM.en] > 0 ? 1 : 0}` : '';
+let ccQ = [], ccWait = 0;  // commands left of a sequence, sim time to wait for
+const ccSend = c => { ccQ = ccCmd(c).replace('{v0}', lib === 'dev' ? 'DB0;MLU0' : 'DB0').replace('{ctl}', ccCtl()).split(';').map(x => x.trim()).filter(Boolean); ccWait = 0; ccTick(); };
+function ccTick() {  // each frame: sends the next commands of a sequence, up to the next wait
+  if (!ccQ.length || !M || !st || st[8] < ccWait) return;
+  while (ccQ.length) { const c = ccQ.shift(), w = /^@([0-9.]+)$/.exec(c); if (w) { ccWait = st[8] + w[1] / 1000; return; } send(c); }
+}
+function buildCc() {
+  $('cc').innerHTML = ccList().map((x, k) => `<div class="it"><button data-k="${k}"><span>${x.n}</span><code>${ccCmd(x.c)}</code></button><button data-del="${k}" aria-label="${L().ccDel}">×</button></div>`).join('');
+  $('ccn').placeholder = L().ccName; $('ccv').placeholder = L().ccCmd;
+}
+function saveCc(list) { cc = list; try { localStorage.setItem('benchsim.cc', JSON.stringify(list)); } catch (e) {} buildCc(); }
+$('cc').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.del != null) { const l = ccList().slice(); l.splice(+b.dataset.del, 1); saveCc(l); }
+  else ccSend(ccList()[+b.dataset.k].c); };
+$('cca').onclick = () => { const c = $('ccv').value.trim(); if (!c) return; saveCc(ccList().concat({n: $('ccn').value.trim() || c, c})); $('ccn').value = ''; $('ccv').value = ''; };
+
+// ---------------------------------------------------------------- position sensor (firmware build), texts
+$('ssens').innerHTML = Object.keys(SENSORS).map(k => `<option value="${k}">${SENSORS[k].name}</option>`).join('');
+$('sboard').innerHTML = Object.keys(BOARDS).map(k => `<option value="${k}">${BOARDS[k].name}</option>`).join('');
+$('smotor').innerHTML = Object.keys(MOTORS).map(k => `<option value="${k}">${MOTORS[k].name}</option>`).join('');
+$('sboard').value = board; $('smotor').value = motor;
+// a new board (motor): its preset replaces the changes made in its tabs; the other tabs keep theirs
+const TABS_OF = {board:['supply', 'board', 'pwm', 'cs'], motor:['motor', 'mech', 'sensor']};
+function setPreset(kind, v) {
+  if (kind === 'board') board = v; else motor = v;
+  for (const t of TABS_OF[kind]) for (const p of MT[t]) delete over[p.k];
+  if (kind === 'board') src = 'lab';
+  try { localStorage.setItem('benchsim.' + kind, v); } catch (e) {}
+  saveHash(); restart();
+}
+$('sboard').onchange = e => setPreset('board', e.target.value);
+$('smotor').onchange = e => setPreset('motor', e.target.value);
+function setSensor(b) {  // the parameters are kept: only the firmware build changes
+  sensor = b; LL = null;
+  try { localStorage.setItem('benchsim.sensor', b); } catch (e) {}
+  saveHash();
+  $('ssens').value = b;
+  applyText();
+}
+
+$('ssens').onchange = e => { if (e.target.value === sensor) return; setSensor(e.target.value); restart(); };
+function applyText() {
+  LL = null;
+  document.querySelectorAll('[data-t]').forEach(el => { const v = L()[el.dataset.t]; if (typeof v === 'string') el.textContent = v; });
+  $('cmd').placeholder = L().cmd; 
+  polShow();
+  buildConfig(); buildGraphCtl(); buildCc(); viewLabels();
+}
+function viewLabels() {  // short labels on the phone: the three views and the sound button on one line
+  const l = L(), sh = {graph:'Graph', mech:'Motor', vec:'Vectors', hb:'PWM'};
+  document.querySelectorAll('#views button').forEach(b => b.textContent = phone ? sh[b.dataset.v] : l[b.dataset.t]);
+}
+// ---------------------------------------------------------------- lab supply (front panel)
+// Voltage = model source voltage (vbus), current limit = isrc (0: none); the display shows the true bus voltage and
+// the supply current averaged over 0.1 s, CC when the limit is reached. The board is powered by the supply: OFF stops
+// the simulation (board off), ON boots the firmware again (restart: model parameters and firmware settings kept).
+let psuOn = true;
+function psuShow(i) {
+  const setting = performance.now() < psuSetT, lim = +pval('isrc') || 0;
+  $('dB').classList.toggle('set', setting && psuSetK === 'vbus'); $('dI').classList.toggle('set', setting && psuSetK === 'isrc');
+  const vSet = fmt(+pval('vbus'), 1) + ' V', iSet = 'lim ' + (lim > 0 ? fmt(lim, 2) + ' A' : '∞');
+  if (!psuOn) { $('dB').textContent = setting && psuSetK === 'vbus' ? vSet : '0.0 V'; $('dI').textContent = setting && psuSetK === 'isrc' ? iSet : '0.00 A'; $('pcv').hidden = true; return; }
+  let a = 0, k = 0; const t1 = at(CH.t, i) - 0.1;
+  for (let j = i; j >= 0 && at(CH.t, j) > t1; j--) { a += at(CH.isa, j); k++; }
+  const ia = k ? a / k : 0, cc = lim > 0 && ia >= 0.97 * lim;
+  $('dB').textContent = setting && psuSetK === 'vbus' ? vSet : fmt(st[9], 1) + ' V';
+  $('dI').textContent = setting && psuSetK === 'isrc' ? iSet : fmt(ia, 2) + ' A';
+  $('pcv').hidden = false; $('pcv').textContent = cc ? 'CC' : 'CV'; $('pcv').className = cc ? 'cc' : '';
+}
+function psuSet(k, v) {
+  if (!isFinite(v)) return;
+  const p = MT.supply.find(q => q.k === k); v = Math.min(p.max, Math.max(p.min, v));
+  if (v === defs[k]) delete over[k]; else over[k] = v;
+  if (M) M.ccall('sim_set', 'number', ['string', 'number'], [k, v]);
+  saveHash(); buildConfig();
+}
+// +/-: voltage by 0.5 V (6-42 V), current limit along LIM (Infinity = no limit, isrc 0); the set value is shown for
+// 1.5 s in place of the reading; a held button repeats
+const LIM = [0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20, Infinity];
+let psuSetT = 0, psuSetK = '';
+function psuStep(k, d) {
+  if (k === 'vbus') psuSet(k, Math.round((+pval('vbus') + 0.5 * d) * 2) / 2);
+  else {
+    const cur = +pval('isrc') > 0 ? +pval('isrc') : Infinity, j = LIM.findIndex(v => v >= cur - 1e-9);
+    const nx = LIM[Math.max(0, Math.min(LIM.length - 1, (j < 0 ? LIM.length - 1 : j) + d))];
+    psuSet(k, nx === Infinity ? 0 : nx);
+  }
+  psuSetT = performance.now() + 1500; psuSetK = k; psuNow();
+  clearTimeout(psuStep.t); psuStep.t = setTimeout(psuNow, 1600);  // back to the reading (also when OFF: no frames)
+}
+function psuNow() { if (st && n) psuShow(n - 1); else psuShow(0); }
+document.querySelectorAll('.pgrid button[data-ps]').forEach(b => {
+  let tm = null;
+  const stop = () => { clearTimeout(tm); tm = null; };
+  b.onpointerdown = e => { e.preventDefault(); stop(); psuStep(b.dataset.ps, +b.dataset.d);
+    const again = dl => { tm = setTimeout(() => { psuStep(b.dataset.ps, +b.dataset.d); again(90); }, dl); }; again(450); };
+  b.onpointerup = b.onpointerleave = b.onpointercancel = stop;
+  b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); psuStep(b.dataset.ps, +b.dataset.d); } };
+});
+function psuPower(on) {
+  psuOn = on; document.body.classList.toggle('off', !on);
+  $('pon').textContent = on ? 'ON' : 'OFF'; $('pon').classList.toggle('run', on); $('pon').setAttribute('aria-pressed', on);
+  if (on) restart();
+  else { M = null; aPrev = null; learn = null; logLine('Supply OFF: board off\n'); psuNow();
+    for (const b of [$('sen'), $('pen')]) { b.textContent = b.id === 'pen' ? 'Enable' : L().sEn; b.classList.remove('run'); } }
+}
+$('pon').onclick = () => psuPower(!psuOn);
+
+// ---------------------------------------------------------------- phone layout
+// Under 700 px: the read-out, a bar (enable, target, jog) and the motor card (graph) are moved into #ptop (sticky),
+// the other cards into the panes of the tab bar: Control, Firmware and Hardware (the configuration card with the
+// firmware tabs or the simulated hardware tabs), Console. Elements are moved, not copied (handlers kept), and put
+// back in place when the window widens.
+const mq = matchMedia('(max-width: 700px)'), home = [];
+let phone = false, pane = 'ctl';
+function moveTo(el, parent) { home.push([el, el.parentNode, el.nextSibling]); parent.appendChild(el); }
+function showPane(p) {
+  pane = p;
+  document.querySelectorAll('#pnav button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  document.querySelectorAll('#ppanes>section').forEach(s => s.hidden = s.dataset.p !== (p === 'fw' || p === 'hw' ? 'cfg' : p));
+  buildConfig();
+  const top = $('ppanes').getBoundingClientRect().top + scrollY - $('ptop').offsetHeight - 8;
+  if (scrollY > top) scrollTo(0, top);
+}
+function layout() {
+  if (mq.matches === phone) return;
+  phone = mq.matches; document.body.classList.toggle('phone', phone);
+  if (phone) {
+    const pt = $('ptop'), sec = k => document.querySelector(`#ppanes>section[data-p="${k}"]`);
+    moveTo(document.querySelector('.dro').parentNode, pt);
+    moveTo(document.querySelector('.ctl'), pt);  // sensor, control loop, torque: one line above the target bar
+    popClose(); moveTo($('slt'), document.querySelector('.ctl'));  // phone: the free cell after the torque menu
+    $('stun').textContent = 'PID';
+    moveTo($('stg').parentNode, $('pbar'));
+    moveTo($('pbar'), pt);
+    moveTo($('ban'), pt);
+    moveTo($('mfs'), pt);
+    // the former Control / Firmware / Hardware / Console panes: everything is in the pop-ups and sheets (Limits, PID,
+    // gears, >_); the cards stay here, hidden, and are moved into a sheet when opened
+    moveTo($('sen').closest('fieldset'), sec('ctl'));
+    moveTo($('cfgC'), sec('cfg'));
+    moveTo(document.querySelector('.col.cli'), sec('con'));
+    buildConfig();
+  } else {
+    popClose(); $('stun').textContent = 'Tuning';
+    while (home.length) { const [el, p, nx] = home.pop(); p.insertBefore(el, nx); }
+    buildConfig();
+  }
+  viewLabels(); buildGraphCtl(); sndLabel(); miniFit();
+}
+addEventListener('resize', miniFit);
+if (window.ResizeObserver) new ResizeObserver(miniFit).observe($('ptop'));
+$('mini').onclick = () => { popShow('sheet', $('scon')); $('cmd').focus(); };
+mq.addEventListener('change', layout);
+$('pnav').onclick = e => { const b = e.target.closest('button'); if (b) showPane(b.dataset.p); };
+$('pmore').onclick = () => { const o = $('gctl').classList.toggle('open'); $('pmore').setAttribute('aria-expanded', o); };
+
+buildMech();
+layout();
+setSensor(sensor);
+boot().catch(e => { $('load').textContent = L().err + e; });
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
