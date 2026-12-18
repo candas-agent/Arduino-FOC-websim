@@ -1,3 +1,4 @@
 [submodule "ext/arduino-foc-sim"]
 	path = ext/arduino-foc-sim
 	url = https://github.com/candas-agent/Arduino-FOC-sim.git
+	branch = dev
