@@ -20,7 +20,7 @@ The page runs a real SimpleFOC firmware against a model of the board and the mot
 - **Motor**: three-phase PMSM in the d/q frame: R, Ld, Lq, KV, pole pairs, optional magnetic saturation and 5th /
   7th back-EMF harmonics; wheel inertia, dry and viscous friction, optional cogging and load torque. The firmware
   starts with the motor's true data; changing R, Ld, Lq or KV afterwards simulates wrong motor data.
-- **Power stage**: centre-aligned PWM switched edge by edge in each period, dead time plus switching delay, node
+- **Power stage**: centre-aligned PWM switched edge by edge in each period, dead time plus switching delay (and per leg differences), node
   capacitance, body diodes, R_ds_on.
 - **Bus**: capacitor fed by a lab supply (absorbs nothing: braking raises the bus) or a battery; the firmware reads
   the bus voltage at start-up only.

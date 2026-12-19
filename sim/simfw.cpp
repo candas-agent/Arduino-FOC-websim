@@ -111,6 +111,8 @@ static Cfg cfg = {
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
     {"lsat", 0}, {"isat", 10}, {"h5", 0}, {"h7", 0}, {"tset", 0},
+    // per leg (half-bridge A, B, C) differences of the gate drive (plant.h): extra dead time [s] and edge shift [s]
+    {"dta", 0}, {"dtb", 0}, {"dtc", 0}, {"dsa", 0}, {"dsb", 0}, {"dsc", 0},
     // ADC sampling (plant.h): sampling point (fraction of the period, 1 = top of the carrier), sampling window [s],
     // delay between conversions [s], sample-and-hold time constant [s], switching transient [A] and its decay [s]
     {"adc_sp", 1}, {"adc_tsamp", 0}, {"adc_tconv", 0}, {"adc_tau", 0}, {"adc_ring", 0}, {"adc_ring_t", 1e-6},
@@ -401,7 +403,7 @@ static double* plantParam(const std::string& k) {
   if (!g_plant) return nullptr;  // before the start-up: the cfg values (board profile)
   PlantParams& P = g_plant->P;
   std::map<std::string, double*> m = {{"R", &P.R}, {"Ld", &P.Ld}, {"Lq", &P.Lq}, {"kv", &P.kv}, {"rds", &P.rds},
-      {"tsw", &P.tsw}, {"coss", &P.coss}, {"vf", &P.vf}, {"vbus", &P.vbus}, {"noise", &P.noise}, {"J", &P.J},
+      {"tsw", &P.tsw}, {"dta", &P.dta}, {"dtb", &P.dtb}, {"dtc", &P.dtc}, {"dsa", &P.dsa}, {"dsb", &P.dsb}, {"dsc", &P.dsc}, {"coss", &P.coss}, {"vf", &P.vf}, {"vbus", &P.vbus}, {"noise", &P.noise}, {"J", &P.J},
       {"B", &P.B}, {"tc", &P.tc}, {"ts", &P.ts}, {"vs", &P.vs}, {"tl", &P.tl}, {"cog", &P.cog}, {"ncog", &P.ncog}, {"cogph", &P.cogph},
       {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
       {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hda", &P.hda}, {"hdb", &P.hdb}, {"hdc", &P.hdc}, {"hhyst", &P.hhyst}, {"hjit", &P.hjit}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
@@ -435,6 +437,7 @@ static void startFirmware() {
   PlantParams pp;
   pp.R = cfg["R"]; pp.Ld = cfg["Ld"]; pp.Lq = cfg["Lq"]; pp.kv = cfg["kv"]; pp.rds = cfg["rds"]; pp.tsw = cfg["tsw"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
   pp.cbus = cfg["cbus"]; pp.rsup = cfg["rsup"]; pp.isink = cfg["isink"]; pp.isrc = cfg["isrc"];
+  pp.dta = cfg["dta"]; pp.dtb = cfg["dtb"]; pp.dtc = cfg["dtc"]; pp.dsa = cfg["dsa"]; pp.dsb = cfg["dsb"]; pp.dsc = cfg["dsc"];
   pp.lsat = cfg["lsat"]; pp.isat = cfg["isat"]; pp.h5 = cfg["h5"]; pp.h7 = cfg["h7"]; pp.tset = cfg["tset"];
   pp.adc_sp = cfg["adc_sp"]; pp.adc_tsamp = cfg["adc_tsamp"]; pp.adc_tconv = cfg["adc_tconv"]; pp.adc_tau = cfg["adc_tau"];
   pp.adc_ring = cfg["adc_ring"]; pp.adc_ring_t = cfg["adc_ring_t"];
@@ -790,7 +793,7 @@ EMSCRIPTEN_KEEPALIVE float* sim_scope() {
 // firmware state and parameters, read from the motor object (the page's Studio view shows them as a device would
 // answer its commands): see the PARAMS list in web/index.html for the order
 static float g_params[64];
-extern float overspeed_rad_s;  // bench.cpp
+extern float overspeed_rad_s, friction_ff_a, ff_vel_user, ff_iq_user, ff_uq_user;  // bench.cpp
 EMSCRIPTEN_KEEPALIVE float* sim_params() {
   auto pid = [](float* o, PIDController& c, LowPassFilter& f) { o[0] = c.P; o[1] = c.I; o[2] = c.D; o[3] = c.output_ramp; o[4] = c.limit; o[5] = f.Tf; };
   float* o = g_params;
@@ -807,6 +810,9 @@ EMSCRIPTEN_KEEPALIVE float* sim_params() {
   o[46] = overspeed_rad_s;  // bench safety: overspeed cut [rad/s], 0 = off (XS)
   o[47] = overcurrent_a;    // bench safety: overcurrent cut [A], 0 = off in the simulator (XI)
   o[48] = openloop_voltage; // open loop voltage amplitude [V] (DB)
+  // feed-forward set by hand (XW, XQ, XU, XF) and what the library uses this loop
+  o[49] = ff_vel_user; o[50] = ff_iq_user; o[51] = ff_uq_user; o[52] = friction_ff_a;
+  o[53] = motor.feed_forward_velocity; o[54] = motor.feed_forward_current.q; o[55] = motor.feed_forward_voltage.q;
   return g_params;
 }
 // current value of a model / simulation parameter (board profile defaults included), NaN if unknown

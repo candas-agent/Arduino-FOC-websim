@@ -458,6 +458,10 @@ static void doSensor(char* cmd) {
 
 
 float friction_ff_a = 0;  // [A] friction feed-forward in velocity mode (XF command)
+// SimpleFOC feed-forward inputs set by hand (virtual bench): XW velocity [rad/s] (motor.feed_forward_velocity, used by
+// the angle cascade), XQ q current [A] and XU q voltage [V] (motor.feed_forward_current.q / feed_forward_voltage.q,
+// added to what the bench computes: friction feed-forward XF, voltage feed-forward XK). 0: off.
+float ff_vel_user = 0, ff_iq_user = 0, ff_uq_user = 0;
 
 // XD<wc>,<wo>,<b0>: linear ADRC velocity control (virtual bench only, board firmware unchanged). Plant seen as
 // dw/dt = b0 iq + f, f the total disturbance (friction, load, model errors). Third order extended state observer
@@ -707,6 +711,15 @@ static void doSafety(char* cmd) {
     case 'H': if (hasArg(cmd + 1)) heartbeat_on = atoi(cmd + 1) ? 1 : 0; break;
     case 'C': fault = 0; break;
     case 'F': if (hasArg(cmd + 1)) friction_ff_a = (float)atof(cmd + 1); break;  // XF0.3: friction feed-forward [A]
+    case 'W': if (hasArg(cmd + 1)) ff_vel_user = (float)atof(cmd + 1);  // XW2: velocity feed-forward [rad/s]
+      bench_io.print(F("velocity feed-forward [rad/s]: ")); bench_io.println(ff_vel_user, 3);
+      return;
+    case 'Q': if (hasArg(cmd + 1)) ff_iq_user = (float)atof(cmd + 1);  // XQ0.2: q current feed-forward [A]
+      bench_io.print(F("q current feed-forward [A]: ")); bench_io.println(ff_iq_user, 3);
+      return;
+    case 'U': if (hasArg(cmd + 1)) ff_uq_user = (float)atof(cmd + 1);  // XU0.5: q voltage feed-forward [V]
+      bench_io.print(F("q voltage feed-forward [V]: ")); bench_io.println(ff_uq_user, 3);
+      return;
     case 'J':  // XJ0.5: d axis current target [A] in closed loop foc_current, within the current limit (0 when disabled)
       if (hasArg(cmd + 1)) id_target_a = _constrain((float)atof(cmd + 1), -motor.current_limit, motor.current_limit);
       bench_io.print(F("id target [A]: ")); bench_io.println(id_target_a, 3);
@@ -952,14 +965,16 @@ static void bench_step_impl(bool profiled) {
     uint32_t now = micros();
     if (motor.enabled) {
       motor.target += ramp_v * (now - ramp_us) * 1e-6f;
-      motor.feed_forward_velocity = ramp_v;
+      motor.feed_forward_velocity = ramp_v + ff_vel_user;
     } else {
       motor.target = motor.shaft_angle;  // keep in step while disabled: no jump when enabled again
     }
     ramp_us = now;
+  } else {
+    motor.feed_forward_velocity = ff_vel_user;
   }
-  motor.feed_forward_current.q = (motor.controller == MotionControlType::velocity)
-      ? friction_ff_a * _constrain(motor.target / 0.5f, -1.0f, 1.0f) : 0.0f;
+  motor.feed_forward_current.q = ff_iq_user + ((motor.controller == MotionControlType::velocity)
+      ? friction_ff_a * _constrain(motor.target / 0.5f, -1.0f, 1.0f) : 0.0f);
   motor.feed_forward_current.d = (motor.enabled && !isOpenLoop() && motor.torque_controller == TorqueControlType::foc_current)
       ? id_target_a : 0.0f;
   if (ff_mode && motor.torque_controller == TorqueControlType::foc_current && !isOpenLoop()) {
@@ -972,8 +987,11 @@ static void bench_step_impl(bool profiled) {
       ud = -we_l * motor.current.q;
       uq += we_l * motor.current.d;
     }
-    motor.feed_forward_voltage.q = uq;
+    motor.feed_forward_voltage.q = uq + ff_uq_user;
     motor.feed_forward_voltage.d = ud;
+  } else {
+    motor.feed_forward_voltage.q = ff_uq_user;
+    motor.feed_forward_voltage.d = 0;
   }
 #ifdef HALL_A_PIN
   if (glitch_pending) { hall_glitch_set(hall, glitch_state); glitch_left = glitch_loops; glitch_pending = 0; }

@@ -144,7 +144,7 @@ body.off .cv,body.off #vmot,body.off #ssig .sv{opacity:.35}
 #ptop,#ppanes,#pnav,#pbar,#pmore{display:none}
 body.phone{padding-bottom:12px}#mini{display:none}body.phone #mini:not([hidden]){display:flex;flex-direction:column;gap:6px;margin-top:6px;overflow:hidden}
 #minilog{flex:1 1 auto;min-height:0;overflow:hidden;margin:0;padding:6px 8px;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;background:var(--panel);border:1px solid var(--rule);border-radius:6px;white-space:pre-wrap;word-break:break-word}
-#minicmd{flex:none;min-height:36px;text-align:left;color:var(--mute);display:flex;justify-content:space-between}body.phone.mini #scon{display:none}body.phone #ppanes{display:none!important}#scon{display:none}body.phone #scon{display:inline-block;width:auto;padding:0 8px}#sheet .cli{display:grid;gap:10px}#sheet #log{height:28vh}
+#minicmd{flex:none;min-height:36px;text-align:left;color:var(--mute);display:flex;justify-content:space-between}body.phone.mini #scon{display:none}body.phone #ppanes{display:none!important}#scon{display:none}body.phone #scon{display:inline-block;width:auto;padding:0 8px}body.phone .nophone{display:none}#sheet .cli{display:grid;gap:10px}#sheet #log{height:28vh}
 body.phone .top{padding:6px 8px 4px;gap:8px;flex-wrap:nowrap;align-items:center}body.phone .top>.row{flex-wrap:nowrap;gap:6px!important}body.phone h1{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.phone .top>.row:first-child{flex:1 1 auto;min-width:0}body.phone .top>.row:last-child{flex:none}
 @media(max-width:370px){body.phone .tgt label>span{display:none}body.phone #pbar #stg{width:3.8em}body.phone #pen{min-width:0}body.phone #pbar .jog button{min-width:34px;padding:4px 6px}}
 body.phone .info{width:24px;height:24px;min-height:24px;font-size:14px}body.phone #stat{font-size:12px;white-space:nowrap}body.phone #srst{min-height:32px;padding:2px 10px;font-size:14px}body.phone .s1,body.phone .s3,body.phone .s2{display:none}
@@ -204,7 +204,8 @@ body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed
       <span data-t="sMotor">Motor</span><div class="selg"><select id="smotor" aria-label="Motor"></select><button class="gear" data-sheet="motor" aria-expanded="false" aria-label="Motor settings">⚙</button></div>
       <span data-t="sSens">Sensor</span><div class="selg"><select id="ssens" aria-label="Sensor"></select><button class="gear" data-sheet="sensor" aria-expanded="false" aria-label="Sensor settings">⚙</button></div>
       <span data-t="sMc">Control loop</span><select id="smc" aria-label="Control loop"></select>
-      <span data-t="sMt">Torque</span><select id="smt" aria-label="Torque"></select></div></fieldset>
+      <span data-t="sMt">Torque</span><select id="smt" aria-label="Torque"></select>
+      <span data-t="sMod" class="nophone">Modulation</span><select id="smod" class="smod nophone" aria-label="Modulation" title="foc_modulation (MWT). The trapezoids leave one leg floating: on boards that read the current across the MOSFETs (the hoverboard ones) that leg reads a wrong current, so the current torque modes fail; voltage torque, or the ESC1 shunts, work."></select></div></fieldset>
     <fieldset class="card"><legend data-t="sJog">Target</legend><div class="row tgt">
       <input id="stg" data-g="2" data-c="M" inputmode="decimal" autocomplete="off" aria-label="Target">
       <span class="jog"><button data-j="-2" aria-label="Fast reverse">◀◀</button><button data-j="-1" aria-label="Reverse">◀</button><button data-j="0" aria-label="Stop">■</button><button data-j="1" aria-label="Forward">▶</button><button data-j="2" aria-label="Fast forward">▶▶</button></span>
@@ -270,8 +271,14 @@ body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed
         <span data-t="sOs">Overspeed cut [rad/s]</span><input data-g="46" data-c="XS" inputmode="decimal" autocomplete="off">
         <span data-t="sOc">Overcurrent cut [A]</span><input data-g="47" data-c="XI" inputmode="decimal" autocomplete="off">
         <span data-t="sDc">Dead-time comp. [V]</span><input data-g="41" data-c="D" inputmode="decimal" autocomplete="off">
-        <span data-t="sDt">Comp. threshold</span><input data-g="42" data-c="DT" inputmode="decimal" autocomplete="off"></div>
-        <p class="note" data-t="gsn">Firmware values (MCD, MLC, MLV, MLU, XS, XI, D, DT), sent with the Commander and read back. Overspeed and overcurrent cuts: 0 = off (both off in this page at the start-up). Library: official SimpleFOC dev, with its defects (XR1: plain SimpleFOC behaviour of the bench).</p></div>
+        <span data-t="sDt">Comp. threshold</span><input data-g="42" data-c="DT" inputmode="decimal" autocomplete="off">
+        <span data-t="sMod">Modulation</span><select id="smod2" class="smod" aria-label="Modulation"></select>
+        <span data-t="sFfw">Velocity feed-forward [rad/s]</span><input data-g="49" data-c="XW" inputmode="decimal" autocomplete="off">
+        <span data-t="sFfq">Current q feed-forward [A]</span><input data-g="50" data-c="XQ" inputmode="decimal" autocomplete="off">
+        <span data-t="sFfu">Voltage q feed-forward [V]</span><input data-g="51" data-c="XU" inputmode="decimal" autocomplete="off">
+        <span data-t="sFff">Friction feed-forward [A]</span><input data-g="52" data-c="XF" inputmode="decimal" autocomplete="off">
+        <span data-t="sFc">Auto-tune current PI [Hz]</span><input data-c="MFC" inputmode="decimal" autocomplete="off" placeholder="bandwidth, Enter"></div>
+        <p class="note" data-t="gsn">Firmware values (MCD, MLC, MLV, MLU, XS, XI, D, DT, XW, XQ, XU, XF), sent with the Commander and read back. Feed-forward (SimpleFOC dev): velocity added to the angle loop output (angle mode), q current added to the current setpoint, q voltage added to the applied voltage; friction: a q current with the sign of the velocity target (velocity mode, bench). Auto-tune: tuneCurrentController(bandwidth) (MFC), current PI gains from the firmware R and L. Overspeed and overcurrent cuts: 0 = off (both off in this page at the start-up). Library: official SimpleFOC dev, with its defects (XR1: plain SimpleFOC behaviour of the bench).</p></div>
       <div id="cmodel" hidden>
         <p class="note" id="mtn" style="margin:0 0 8px"></p>
         <div class="sl-list" id="model"></div>
@@ -307,7 +314,7 @@ body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed
   <h3>What is simulated</h3>
   <ul>
     <li><b>Motor</b>: three-phase PMSM in the d/q frame (R, Ld, Lq, KV, pole pairs, optional magnetic saturation and 5th / 7th back-EMF harmonics), wheel inertia, dry and viscous friction, optional cogging and load torque. The firmware starts with the motor's true data; changing R, Ld, Lq or KV afterwards simulates wrong motor data (a pole pairs change restarts the firmware with the new value).</li>
-    <li><b>Power stage</b>: centre-aligned PWM switched edge by edge in each period, dead time plus switching delay, node capacitance, body diodes, R_ds_on.</li>
+    <li><b>Power stage</b>: centre-aligned PWM switched edge by edge in each period, dead time plus switching delay (and per leg differences: extra dead time, edge shift), node capacitance, body diodes, R_ds_on.</li>
     <li><b>Bus</b>: capacitor fed by a lab supply (absorbs nothing: braking raises the bus) or a battery; the firmware reads the bus voltage at start-up only.</li>
     <li><b>Current sense</b>: low-side, sampled at the start of each period, sense resistance and amplifier gain, 2 or 3 phases, 12-bit ADC, noise, settling of the reading in the low-side window, offset and gain errors appearing after the start-up calibration.</li>
     <li><b>Sensors</b>: hall edges from the true angle (placement errors, hysteresis), quadrature encoder counts, the angle register of an AS5047 (SPI frames, 14 bits).</li>
@@ -343,18 +350,18 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   sGc:'General controls', sZero:'Sensor zero', sZtg:'Zero target', sGs:'General device settings', sMd:'Motion downsample', sCl:'Current limit', sVl:'Velocity limit', sUl:'Voltage limit', sOs:'Overspeed cut [rad/s]', sOc:'Overcurrent cut [A]',
   sDc:'Dead-time comp. [V]', sDt:'Comp. threshold', sJog:'Target', sInc:'Step', sCli:'Command line interface', sSend:'Send', sClr:'Clear', sList:'List commands', sEn:'Enable device', sDis:'Disable device',
   sCc:'Custom commands', ccAdd:'Add', ccName:'Name', ccCmd:'Command', ccDel:'Remove',
-  mc:['Torque','Velocity','Angle','Velocity open loop','Angle open loop'], mt:['Voltage','DC current','FOC current'], pid:['Velocity','Angle','Current q','Current d'],
+  mc:['Torque','Velocity','Angle','Velocity open loop','Angle open loop','Angle (no cascade)'], mt:['Voltage','DC current','FOC current','Estimated current'], mod:['Sine PWM','Space vector PWM','Trapezoid 120°','Trapezoid 150°'], pid:['Velocity','Angle','Current q','Current d'],
   sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',mia:'Ia',iq:'true Cq',w:'true Vel',ia:'true Ia',dvb:'Vbus − supply',isa:'I supply',hall:'Halls'}, noSens:' (no sensor)', replay:' · replay (firmware busy)', notMeas:'Not measured in voltage torque mode (the firmware keeps an old value)',
   src:'Power source', srcs:{lab:'Lab power supply', bat:'Battery', custom:'Custom'},
   srcn:{lab:'Absorbs no current: braking energy charges the bus capacitor and the bus rises. 0.1 Ω leads.',
    bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
    custom:'Source resistance, current it can absorb and current limit (0: none).'},
-  gsn:'Firmware values (MCD, MLC, MLV, MLU, XS, XI, D, DT), sent with the Commander and read back. Overspeed and overcurrent cuts: 0 = off (both off in this page at the start-up). Library: official SimpleFOC dev, with its defects (XR1: plain SimpleFOC behaviour of the bench).', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', supply:'Supply', board:'Power stage', pwm:'PWM', cs:'Current sense', sensor:'Sensor'}, mcopy:'Copy to the firmware', mreset:'Defaults', mall:'Reset all', mlink:'Copy link', linkOk:'Link copied', linkNo:'Copy the address bar', helpOn:'Show help', helpOff:'Hide help', nmod0:'All parameters at their defaults', nmod:k=>k + (k > 1 ? ' parameters changed' : ' parameter changed'),
+  gsn:'Firmware values (MCD, MLC, MLV, MLU, XS, XI, D, DT, XW, XQ, XU, XF), sent with the Commander and read back. Feed-forward (SimpleFOC dev): velocity added to the angle loop output (angle mode), q current added to the current setpoint, q voltage added to the applied voltage; friction: a q current with the sign of the velocity target (velocity mode, bench). Auto-tune: tuneCurrentController(bandwidth) (MFC), current PI gains from the firmware R and L. Overspeed and overcurrent cuts: 0 = off (both off in this page at the start-up). Library: official SimpleFOC dev, with its defects (XR1: plain SimpleFOC behaviour of the bench).', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', supply:'Supply', board:'Power stage', pwm:'PWM', cs:'Current sense', sensor:'Sensor'}, mcopy:'Copy to the firmware', mreset:'Defaults', mall:'Reset all', mlink:'Copy link', linkOk:'Link copied', linkNo:'Copy the address bar', helpOn:'Show help', helpOff:'Hide help', nmod0:'All parameters at their defaults', nmod:k=>k + (k > 1 ? ' parameters changed' : ' parameter changed'),
   mtn:{motor:'The simulated motor. The firmware starts with these values (Ld, Lq, KV, and R unless Firmware R is set; current PI tuned from them). A change here only changes the motor: the firmware keeps its data (wrong motor data) until “Copy to the firmware” (MR, MID, MIQ, MK; PI gains and observer flux not re-tuned) or the next start-up. Pole pairs ↻: motor and firmware together, new start-up.',
    mech:'Wheel and load, unknown to SimpleFOC. Inertia and friction are estimates until measured on the bench.',
    supply:'The bench power source (also on the Supply card: + / −): lab supply or battery, open-circuit voltage, internal resistance, current it can absorb when braking, current limit. Default voltage: the nominal voltage of the selected board.',
    board:'Bus and MOSFETs of the board (R_ds_on: also the sense resistance when Current sense reads across the MOSFETs). Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
-   pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Loop time: one loop() of the firmware on the MCU.',
+   pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Extra dead time and edge shift per leg: half-bridges that do not switch alike (the half-bridges view shows each leg). Loop time: one loop() of the firmware on the MCU.',
    cs:'Low-side sensing: sense resistance (a shunt, or the R_ds_on of the low-side MOSFETs) and inverting amplifier gain, as given to LowsideCurrentSense; 2 phases (the 3rd from Kirchhoff) or 3. Reading with the MOSFETs off: R_ds_on sensing reads high while the driver is disabled. The offsets and gain errors appear after the start-up calibration (drift; phase C without error).',
    sensor:{hall:'Placement errors of the hall sensors, in electrical degrees. The angle is interpolated between the edges (SmoothingSensor).', hallraw:'Placement errors of the hall sensors, in electrical degrees. HallSensor alone (ST5): the angle moves in 60° electrical steps.', f103:'Model of the STM32F103 hoverboard board and its wheel, fitted to the bench (current sense offsets of -0.05 A left after the start-up calibration). Hall sensors interpolated by the SmoothingSensor, as in the Hall (smoothing) option; it starts at 1 rad/s with a soft velocity PI (P 0.2, I 0.3).', magnetic:'Absolute magnetic angle sensor AS5047 on SPI (SimpleFOC MagneticSensorSPI, 14 bits): the true rotor angle plus its zero offset, read at each loop. initFOC finds its direction and zero at the start-up (the motor moves).', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
 // one firmware build per position sensor (include/board_sim.h); the power stage values are parameters (tabs)
@@ -441,6 +448,12 @@ const MT = {
   {k:'dz', n:'Dead zone', min:0, max:5, step:0.01, sc:100, u:'%', d:2, fw:1, h:'Dead time set in the driver, as a fraction of the period: voltage error at low current, compensated by the bench (D).'},
   {k:'tsw', n:'Switching delay', min:-0.8, max:1.5, step:0.01, sc:1e6, u:'µs', d:2, h:'Turn-on minus turn-off delay of the gate driver and MOSFETs: adds to the dead time.'},
   {k:'coss', n:'Node capacitance', min:0, max:10, step:0.1, sc:1e9, u:'nF', d:1, h:'Phase node capacitance: at low current the node swings slowly during the dead time, the error shrinks.'},
+  {k:'dta', n:'Extra dead time A', min:-0.5, max:1, step:0.01, sc:1e6, u:'µs', d:2, h:'Leg A only (gate drives of one board are not identical): added to the dead time at both edges of that half-bridge, a voltage loss that follows the sign of its current. Keep dead zone + switching delay + this ≥ 0 (a negative dead time, both MOSFETs on, is not modelled).'},
+  {k:'dtb', n:'Extra dead time B', min:-0.5, max:1, step:0.01, sc:1e6, u:'µs', d:2, h:'Leg B only (gate drives of one board are not identical): added to the dead time at both edges of that half-bridge, a voltage loss that follows the sign of its current. Keep dead zone + switching delay + this ≥ 0 (a negative dead time, both MOSFETs on, is not modelled).'},
+  {k:'dtc', n:'Extra dead time C', min:-0.5, max:1, step:0.01, sc:1e6, u:'µs', d:2, h:'Leg C only (gate drives of one board are not identical): added to the dead time at both edges of that half-bridge, a voltage loss that follows the sign of its current. Keep dead zone + switching delay + this ≥ 0 (a negative dead time, both MOSFETs on, is not modelled).'},
+  {k:'dsa', n:'Edge shift A', min:-0.5, max:0.5, step:0.01, sc:1e6, u:'µs', d:2, h:'Leg A only: both switching edges moved so that the high side conducts this much less (the low side this much more) in each period: a voltage offset of that leg that does not depend on the current.'},
+  {k:'dsb', n:'Edge shift B', min:-0.5, max:0.5, step:0.01, sc:1e6, u:'µs', d:2, h:'Leg B only: both switching edges moved so that the high side conducts this much less (the low side this much more) in each period: a voltage offset of that leg that does not depend on the current.'},
+  {k:'dsc', n:'Edge shift C', min:-0.5, max:0.5, step:0.01, sc:1e6, u:'µs', d:2, h:'Leg C only: both switching edges moved so that the high side conducts this much less (the low side this much more) in each period: a voltage offset of that leg that does not depend on the current.'},
   {k:'loop_us', n:'Loop time', min:20, max:1000, step:1, sc:1, u:'µs', d:0, h:'Duration of one firmware loop (loopFOC + move). The motor keeps moving meanwhile.'},
   {k:'loop_jit', n:'Loop jitter', min:0, max:5, step:0.1, sc:100, u:'%', d:1, h:'Each loop lasts the loop time ± this fraction (uniform). An exactly periodic loop whose time is a multiple of the PWM period samples the same point of the period every loop, which no MCU does. Estimate (not measured): ±1 % on every board.'},
   {k:'loop_obs_us', n:'Loop + observer', min:20, max:1200, step:1, sc:1, u:'µs', d:0, h:'Loop duration with the flux observer running.'}],
@@ -472,7 +485,9 @@ const MT = {
   {k:'hjit', n:'Edge jitter', min:0, max:5, step:0.1, sc:1, u:'°', d:1, h:'Each hall edge moves by a new random offset (standard deviation, electrical degrees).'}]};
 const MKEYS = Object.values(MT).flat().map(p => p.k);
 // firmware read-back (sim_params): index of each field
-const PRM = {mc:0, mt:1, tg:2, en:3, pid:{V:4, A:10, Q:16, D:22}, ang:32, vel:33, cq:34, soff:35};
+const PRM = {mc:0, mt:1, tg:2, en:3, pid:{V:4, A:10, Q:16, D:22}, ang:32, vel:33, cq:34, soff:35, mod:43};
+// motion control types: closed loop ones need an aligned sensor; angle ones take a target in rad (jog steps)
+const closedMc = k => k < 3 || k === 5, angleMc = k => k === 2 || k === 4 || k === 5;
 const PIDF = ['P', 'I', 'D', 'R', 'L', 'F'];
 // graph signals: channel, colour, shown by default, true value of the model (drawn wide and pale)
 const SIG = [['tg','--ink',1,0],['uq','--c-vq',0,0],['ud','--c-vd',0,0],['miq','--c-cq',1,0],['mid','--c-cd',0,0],['west','--c-vel',1,0],['ang','--c-ang',0,0],['mia','--c-ia',0,0],['iq','--c-cq',0,1],['w','--c-vel',0,1],['ia','--c-ia',0,1],['dvb','--c-vb',0,1],['isa','--c-is',0,1],['hall','--c-hall',0,0]];
@@ -560,7 +575,7 @@ function learnNote(t) { $('slearnn').hidden = false; $('slearnn').textContent = 
 // firmware settings changed by the user (limits, safety, PID, dead-time compensation): sent again after a restart
 // (a firmware setting ↻, Restart, a sensor change), which starts the firmware from its defaults; Reset all forgets them
 let fwSet = {};
-const FWSET = /^(MLU|MLC|MLV|MCD|XS|XT|XI|DT|D|M[VAQD][PIDRLF])(-?[0-9.]+)$/;
+const FWSET = /^(MLU|MLC|MLV|MCD|MWT|XS|XT|XI|XW|XQ|XU|XF|DT|D|M[VAQD][PIDRLF])(-?[0-9.]+)$/;
 // the control (mode, torque, target, enable) is kept too: a sensor change or a restart only changes the firmware build
 // or its settings. The enable kept is the user's last ME (a safety cut is cleared by a restart, as before)
 let userEn = 1, keepCtl = true;
@@ -645,7 +660,7 @@ function frame(ts) {
   if (M) {
     st = M.HEAPF32.subarray(M.ccall('sim_status', 'number', [], []) >> 2).slice(0, 12);
     learnTick(); if (!replay) ccTick();
-    const pp = M.ccall('sim_params', 'number', [], []) >> 2; prm = M.HEAPF32.slice(pp, pp + 49);
+    const pp = M.ccall('sim_params', 'number', [], []) >> 2; prm = M.HEAPF32.slice(pp, pp + 56);
     draw();
   }
   requestAnimationFrame(frame);
@@ -1106,6 +1121,7 @@ function sync() {
   const act = document.activeElement;
   if (act !== $('smc')) $('smc').value = prm[PRM.mc];
   if (act !== $('smt')) $('smt').value = prm[PRM.mt];
+  document.querySelectorAll('.smod').forEach(e => { if (e !== act) e.value = prm[PRM.mod]; });
   document.querySelectorAll('#cpid input[data-f]').forEach(i => { if (i !== act && !i.classList.contains('dirty')) i.value = num(prm[PRM.pid[pidSel] + PIDF.indexOf(i.dataset.f)]); });
   document.querySelectorAll('#app input[data-g]').forEach(i => {
     const no = Number.isNaN(prm[+i.dataset.g]);  // not in this build (plain SimpleFOC: no dead-time compensation)
@@ -1142,9 +1158,10 @@ function buildConfig() {
     .map(t => `<button role="tab" data-c="${t}" class="${t === ctab ? 'on' : ''}" aria-selected="${t === ctab}">${l.ctabs[t]}${MT[t] && MT[t].some(p => over[p.k] != null) ? ' •' : ''}</button>`).join('');
   modBar();
   $('cpid').hidden = ctab !== 'pid'; $('cgen').hidden = ctab !== 'gen'; $('cmodel').hidden = ctab === 'pid' || ctab === 'gen';
-  $('smc').innerHTML = l.mc.map((nm, k) => `<option value="${k}"${k < 3 && !B().closed ? ' disabled' : ''}>${nm}${k < 3 && !B().closed ? l.noSens : ''}</option>`).join('');
+  $('smc').innerHTML = l.mc.map((nm, k) => `<option value="${k}"${closedMc(k) && !B().closed ? ' disabled' : ''}>${nm}${closedMc(k) && !B().closed ? l.noSens : ''}</option>`).join('');
   $('smt').innerHTML = l.mt.map((nm, k) => `<option value="${k}">${nm}</option>`).join('');
-  if (prm) { $('smc').value = prm[PRM.mc]; $('smt').value = prm[PRM.mt]; }  // rebuilt options keep the mode (also when the board is off)
+  document.querySelectorAll('.smod').forEach(e => e.innerHTML = l.mod.map((nm, k) => `<option value="${k}">${nm}</option>`).join(''));
+  if (prm) { $('smc').value = prm[PRM.mc]; $('smt').value = prm[PRM.mt]; document.querySelectorAll('.smod').forEach(e => e.value = prm[PRM.mod]); }  // rebuilt options keep the mode (also when the board is off)
   $('spid').innerHTML = ['V', 'A', 'Q', 'D'].map((k, i) => `<option value="${k}"${k === pidSel ? ' selected' : ''}>${l.pid[i]}</option>`).join('');
   $('mhelp').hidden = ctab === 'pid' || ctab === 'gen'; $('mhelp').textContent = help ? l.helpOff : l.helpOn;
   if (ctab === 'pid' || ctab === 'gen') return;
@@ -1220,15 +1237,15 @@ document.querySelectorAll('#app .kv input, #stg').forEach(i => { if (i.id !== 's
 const LIMN = {c:'current', v:'velocity', u:'voltage'};
 function limAct() {
   if (!prm) return;
-  const mc = prm[PRM.mc], tq = prm[PRM.mt] === 0 ? 'u' : 'c', on = (mc === 2 || mc === 4) ? ['v', tq] : [tq];
+  const mc = prm[PRM.mc], tq = prm[PRM.mt] === 0 ? 'u' : 'c', on = (mc === 2 || mc === 4) ? ['v', tq] : [tq];  // angle (no cascade): no velocity limit
   document.querySelectorAll('#lim [data-l]').forEach(e => e.classList.toggle('act', on.includes(e.dataset.l)));
   $('limn').textContent = 'Marked: what bounds ' + L().mc[mc].toLowerCase() + ' control with ' + L().mt[prm[PRM.mt]] + ' torque (' + on.map(k => LIMN[k]).join(' and ') + ' limit)' + (tq === 'c' ? '; the voltage limit still caps the current PI output.' : '.') + ' Cuts: 0 = off.';
 }
 // Tuning pop-up: the PID of the loops the current mode runs (the PID tab has all four)
 let tunKey = '';
 function tunRows() {
-  const mc = prm[PRM.mc], mt = prm[PRM.mt], cur = mt === 1 ? ['Q'] : mt === 2 ? ['Q', 'D'] : [];
-  return mc === 0 ? cur : mc === 1 ? ['V', ...cur] : mc === 2 ? ['A', 'V', ...cur] : [];
+  const mc = prm[PRM.mc], mt = prm[PRM.mt], cur = mt === 1 ? ['Q'] : mt === 2 ? ['Q', 'D'] : [];  // estimated current: no PI
+  return mc === 0 ? cur : mc === 1 ? ['V', ...cur] : mc === 2 ? ['A', 'V', ...cur] : mc === 5 ? ['A', ...cur] : [];
 }
 function tunBuild() {
   if (!prm) return;
@@ -1238,10 +1255,11 @@ function tunBuild() {
   $('tunb').innerHTML = (!rows.length ? '' : `<div class="pt" style="grid-template-columns:auto repeat(${n - 1},minmax(0,1fr)) minmax(0,1.4fr)">` + G.map(F =>
     '<span></span>' + F.map(f => `<b>${{R:'Ramp', F:'Tf'}[f] || f}</b>`).join('') + '<span></span>'.repeat(n - F.length) +
     rows.map(k => `<span>${nm(k)}</span>` + F.map(f => `<input data-pid="${k}" data-f="${f}" inputmode="decimal" autocomplete="off" aria-label="${nm(k)} ${f}">`).join('') + '<span></span>'.repeat(n - F.length)).join('')).join('') + '</div>')
-    + (rows.includes('V') ? `<div class="kv" style="margin-top:8px"><span>Motion downsample</span><input data-g="28" data-c="MCD" inputmode="decimal" autocomplete="off" aria-label="Motion downsample"></div>` : '');
+    + (rows.includes('V') ? `<div class="kv" style="margin-top:8px"><span>Motion downsample</span><input data-g="28" data-c="MCD" inputmode="decimal" autocomplete="off" aria-label="Motion downsample"></div>` : '')
+    + (rows.includes('Q') ? `<div class="kv" style="margin-top:8px"><span>Auto-tune current PI [Hz]</span><input data-c="MFC" inputmode="decimal" autocomplete="off" placeholder="bandwidth, Enter" aria-label="Auto-tune current PI bandwidth"></div>` : '');
   $('tunb').querySelectorAll('input').forEach(bindIn); const md = $('tunb').querySelector('[data-g]'); if (md) md.value = num(prm[28]);
-  $('tunn').textContent = rows.length ? 'Firmware values (MVP…, MQI…), read back. Ramp: output ramp, Tf: low pass filter time constant [s]. Output limits: Limits.' + (rows.includes('V') ? ' Motion downsample: velocity / angle loop run every n+1 loops (MCD).' : '')
-    : mc >= 3 ? 'Open loop: no controller, the motor follows the target.' : 'Voltage torque: no controller, the target is the q voltage.';
+  $('tunn').textContent = rows.length ? 'Firmware values (MVP…, MQI…), read back. Ramp: output ramp, Tf: low pass filter time constant [s]. Output limits: Limits.' + (rows.includes('V') ? ' Motion downsample: velocity / angle loop run every n+1 loops (MCD).' : '') + (mc === 5 ? ' Angle (no cascade): the angle P outputs the torque target directly (A or V per rad), no velocity loop.' : '') + (rows.includes('Q') ? ' Auto-tune: tuneCurrentController (MFC) sets both current PIs for that bandwidth from the firmware R and L.' : '')
+    : mc === 3 || mc === 4 ? 'Open loop: no controller, the motor follows the target.' : prm[PRM.mt] === 3 ? 'Estimated current torque: no controller, the q voltage is R × target + back-EMF (firmware R and KV).' : 'Voltage torque: no controller, the target is the q voltage.';
   tunSync();
 }
 function tunSync() {
@@ -1305,8 +1323,26 @@ document.addEventListener('pointerdown', e => { const p = popOpen(); if (p && !p
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && popOpen() && !(e.target.classList && e.target.classList.contains('dirty'))) popClose(true); });
 addEventListener('scroll', popPlace, {passive:true});
 addEventListener('resize', popPlace);
-$('smc').onchange = e => send('MC' + e.target.value);
+// Angle (no cascade): the angle P outputs the torque target, so the firmware defaults (P 20 rad/s per rad for the
+// cascade, D 0) make an undamped, violent loop. Choosing it in the page with D still 0 first sets P and D for a
+// natural frequency of 15 rad/s and a damping of 0.7 from the model's inertia and torque constant (in volts with the
+// voltage torque mode: × R), written in the command line; leaving it restores the gains if they were not changed.
+let ncGains = null;
+const near = (a, b) => Math.abs(a - b) <= 1e-4 * Math.max(1, Math.abs(b));  // float32 read-back
+$('smc').onchange = e => {
+  const k = +e.target.value, A = PRM.pid.A, P0 = prm ? prm[A] : NaN, D0 = prm ? prm[A + 2] : NaN;
+  if (k === 5 && prm && prm[PRM.mc] !== 5 && D0 === 0) {
+    const kt = 45 / (Math.sqrt(3) * Math.PI * pval('kv')), wn = 15, J = pval('J'), r = prm[PRM.mt] === 0 ? pval('R') : 1;
+    const P = +(J * wn * wn / kt * r).toPrecision(3), D = +(2 * 0.7 * J * wn / kt * r).toPrecision(3);
+    logLine('Angle (no cascade): angle P and D set for this motor (15 rad/s, damping 0.7); the firmware defaults are for the cascade\n');
+    ncGains = {P0, D0, P, D}; send('MAP' + P); send('MAD' + D);
+  } else if (k !== 5 && ncGains && prm && near(prm[A], ncGains.P) && near(prm[A + 2], ncGains.D)) {
+    send('MAP' + ncGains.P0); send('MAD' + ncGains.D0); ncGains = null;
+  }
+  send('MC' + k);
+};
 $('smt').onchange = e => send('MT' + e.target.value);
+document.querySelectorAll('.smod').forEach(e => e.onchange = () => send('MWT' + e.value));
 $('spid').onchange = e => { pidSel = e.target.value; document.querySelectorAll('#cpid input').forEach(i => i.classList.remove('dirty')); };
 $('sen').onclick = $('pen').onclick = () => send(prm && prm[PRM.en] > 0 ? 'ME0' : 'ME1');
 $('slearn').onclick = () => { if (learn || !M) return; learn = {i:0, until:null}; $('slearn').disabled = true; learnNote('Starting…'); };
@@ -1314,7 +1350,7 @@ $('szero').onclick = () => { if (prm) send('MSM' + +(prm[PRM.soff] + prm[PRM.ang
 $('sztg').onclick = () => send('M0');
 document.querySelectorAll('.jog button').forEach(b => b.onclick = () => {
   if (!prm) return;
-  const j = +b.dataset.j, inc = parse($('sinc').value) || 0, angle = prm[PRM.mc] === 2 || prm[PRM.mc] === 4;
+  const j = +b.dataset.j, inc = parse($('sinc').value) || 0, angle = angleMc(prm[PRM.mc]);
   send('M' + +(j === 0 ? (angle ? prm[PRM.ang] : 0) : prm[PRM.tg] + j * inc).toFixed(4));
 });
 function buildGraphCtl() {

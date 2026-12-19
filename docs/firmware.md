@@ -7,9 +7,10 @@ Commands typed in the page's command line (or in the native console). The firmwa
 ## SimpleFOC motor commands (`M`)
 
 The standard [Commander motor commands](https://docs.simplefoc.com/commander_interface): `ME1` / `ME0` enable /
-disable, `MC0..4` control loop, `MT0..2` torque mode, `M<value>` target, `MLC` `MLV` `MLU` limits, `MVP` `MVI`
+disable, `MC0..5` control loop (5: angle without the velocity cascade), `MT0..3` torque mode (3: estimated current), `M<value>` target, `MLC` `MLV` `MLU` limits, `MVP` `MVI`
 `MVD` `MVR` `MVL` `MVF` velocity PID (`MA…` angle, `MQ…` current q, `MD…` current d), `MCD` motion downsample,
-`MSM` sensor offset, `MR` `MID` `MIQ` `MK` motor data, `M` alone prints the state. The page's controls use them.
+`MSM` sensor offset, `MR` `MID` `MIQ` `MK` motor data, `MWT0..3` modulation (sine PWM, space vector PWM,
+trapezoid 120°, trapezoid 150°), `MFC<Hz>` current PI auto-tuning (`tuneCurrentController`), `M` alone prints the state. The page's controls use them.
 
 ## Bench commands
 
@@ -24,6 +25,10 @@ disable, `MC0..4` control loop, `MT0..2` torque mode, `M<value>` target, `MLC` `
 | `XH1` / `XH0` | heartbeat: the motor is disabled if no command arrives for 2 s |
 | `XR1` / `XR0` | plain SimpleFOC behaviour (the page's mode) / bench behaviour (the bench resets the voltage limit every loop and forces the current mode in closed loop) |
 | `MLU4` | voltage limit of the current controllers [V] |
+| `XW1.5` | velocity feed-forward [rad/s] (`motor.feed_forward_velocity`: added to the angle loop output, angle mode) |
+| `XQ0.2` | q current feed-forward [A] (`motor.feed_forward_current.q`) |
+| `XU0.5` | q voltage feed-forward [V] (`motor.feed_forward_voltage.q`) |
+| `XF0.3` | friction feed-forward [A]: a q current with the sign of the velocity target (velocity mode, linear below 0.5 rad/s) |
 | `S` / `SA` | hall builds: sensor state / align the halls again (the motor moves) |
 | `ST5` / `ST0` | hall builds: `HallSensor` alone (60° steps) / with the `SmoothingSensor` |
 | `D` | open loop settings; `DB<V>` open loop voltage, `DE1` equal amplitude, `DO1` / `DO0` observer on / off, `DC<A>` dead-time loss measurement |
