@@ -15,9 +15,20 @@
 // The PC must read faster than the buffer fills (1024 edges = 3.6 s at 20 rad/s).
 #endif
 
-extern BLDCMotor motor;
-extern BLDCDriver6PWM driver;
-extern LowsideCurrentSense currentSense;
+// SIM_STEPPER (virtual bench): a two phase stepper motor on two H-bridges (StepperDriver4PWM) with inline current
+// sense on both coils, instead of the three phase motor on the 6PWM inverter with low side current sense
+#ifdef SIM_STEPPER
+typedef StepperMotor BenchMotor;
+typedef StepperDriver4PWM BenchDriver;
+typedef InlineCurrentSense BenchCurrentSense;
+#else
+typedef BLDCMotor BenchMotor;
+typedef BLDCDriver6PWM BenchDriver;
+typedef LowsideCurrentSense BenchCurrentSense;
+#endif
+extern BenchMotor motor;
+extern BenchDriver driver;
+extern BenchCurrentSense currentSense;
 extern Commander command;
 // commands and messages: Serial
 extern Stream& bench_io;

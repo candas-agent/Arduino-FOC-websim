@@ -16,11 +16,13 @@ and angle of the model next to what the firmware believes.
 
 - Five position sensors: hall sensors (interpolated by the `SmoothingSensor`, or raw), A/B encoder, AS5047 magnetic
   sensor on SPI, sensorless (MXLEMMING flux observer).
-- Every control loop and torque mode of SimpleFOC, with its limits and PID gains, through the same `Commander`
-  commands as on a real board.
+- A hoverboard hub motor, or a NEMA 17 stepper motor (`StepperMotor` on two H-bridges, encoder or magnetic sensor).
+- Every control loop, torque mode and modulation of SimpleFOC dev (angle without cascade, estimated current,
+  trapezoids, feed-forward, current PI auto-tuning included), with its limits and PID gains, through the same
+  `Commander` commands as on a real board.
 - Four views of the motor: cross-section, real-time graph, vectors in the electrical frame, half-bridges over one
   PWM period.
-- Change the motor (R, L, KV, friction, load), the power stage (dead time, PWM, bus), the current sense (offsets,
+- Change the motor (R, L, KV, friction, load), the power stage (dead time, also per leg, PWM, bus), the current sense (offsets,
   gain errors, noise) and the sensor (hall placement, magnet eccentricity), and see what the firmware does.
 - Share a configuration as a link.
 

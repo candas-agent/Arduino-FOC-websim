@@ -6,5 +6,8 @@
 #include "sensors/Encoder.h"
 #include "drivers/BLDCDriver6PWM.h"
 #include "current_sense/LowsideCurrentSense.h"
+#include "StepperMotor.h"
+#include "drivers/StepperDriver4PWM.h"
+#include "current_sense/InlineCurrentSense.h"
 #include "communication/Commander.h"
 #include "communication/SimpleFOCDebug.h"

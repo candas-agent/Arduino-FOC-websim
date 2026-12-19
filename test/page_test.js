@@ -184,6 +184,27 @@ async function main() {
     check(fc && xw === '1.5', 'Device tab: current PI auto-tuning (MFC200) and velocity feed-forward XW read back', `${fc} ${xw}`);
     await q.context().close(); }
 
+  // 2c. stepper motor (own builds: StepperMotor, 4PWM, inline current sense): a hall link falls back to the encoder,
+  // closed loop velocity on the encoder and on the magnetic sensor, no half-bridge view, inverter tabs hidden
+  for (const h of ['hall&motor=nema17', 'magnetic&motor=nema17']) {
+    const q = await open(h);
+    const st = await q.evaluate(() => [document.getElementById('ssens').value, document.querySelector('#views [data-v=hb]').hidden,
+      document.querySelector('#ssens option[value=hall]').disabled].join(','));
+    const lg = await logText(q);
+    check(/Ready/.test(lg) && /PP check: OK/.test(lg) && st === (h[0] === 'h' ? 'encoder' : 'magnetic') + ',true,true', `${h}: stepper build started and aligned, halls greyed out, no half-bridge view`, st);
+    await cmd(q, 'MC1'); await cmd(q, 'M5'); r = await vel(q, 2500);
+    check(r.en && !r.ban && near(r.v, 5, 0.5), `${h}: stepper velocity 5 rad/s`, r.v.toFixed(2));
+    if (h[0] === 'h') {
+      await q.click('#ctabs button[data-c="pwm"]'); await q.waitForTimeout(200);
+      const pw = await q.evaluate(() => [...document.querySelectorAll('#model label > span')].map(x => x.textContent.replace(' ↻', '')).join(','));
+      check(pw === 'PWM frequency,Loop time,Loop jitter', 'stepper: PWM tab without the inverter parameters', pw);
+      await q.selectOption('#smotor', 'wheel'); await q.waitForTimeout(6000);
+      const back = await q.evaluate(() => [document.querySelector('#views [data-v=hb]').hidden, document.querySelector('#ssens option[value=hall]').disabled].join(','));
+      check(back === 'false,false' && /board=esc1&motor=wheel/.test(q.url()), 'motor back to the hub wheel: half-bridge view and halls back', `${back} ${q.url().split('#')[1]}`);
+    }
+    await q.context().close();
+  }
+
   // 3. a sensor change keeps the control (loop, torque mode, target, enable); a restart keeps firmware settings
   await cmd(p, 'MLU8'); await cmd(p, 'XS30'); await cmd(p, 'M9'); await p.waitForTimeout(1000);
   await p.selectOption('#ssens', 'hall'); await p.waitForTimeout(4000); r = await vel(p, 2000);

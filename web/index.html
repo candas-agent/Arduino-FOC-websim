@@ -244,7 +244,7 @@ body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed
       <svg id="hb" viewBox="0 0 680 340" role="img" aria-label="The three half-bridges over one PWM period" hidden></svg>
       <button id="hbfz" aria-pressed="false" title="Keep this PWM period while the simulation runs on" hidden>❚❚ Freeze</button>
       <button id="spol" class="pbtn" aria-pressed="false" title="Polar view: speed, iq and id against the wheel position (cross-section) or the electrical angle (vectors)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10.5"/><circle cx="12" cy="12" r="6.5" opacity=".6"/><circle cx="12" cy="12" r="2.5" opacity=".6"/><path d="M3.5 12c1.4-3.2 2.8-3.2 4.2 0s2.8 3.2 4.3 0 2.8-3.2 4.3 0 2.8 3.2 4.2 0" stroke-width="1.8"/></svg><span>Polar</span></button>
-      <div class="leg" id="legm"><span><i style="background:var(--meas)"></i><span data-t="lA">Coil A</span></span><span><i style="background:var(--true)"></i><span data-t="lB">Coil B</span></span><span><i style="background:var(--ochre)"></i><span data-t="lC">Coil C</span></span><span><i style="background:var(--ink)"></i><span data-t="lN">Magnet N</span></span><span><i style="background:var(--steel)"></i><span data-t="lS">Magnet S</span></span><small data-t="lBr">brighter = more current</small></div>
+      <div class="leg" id="legm"><span><i style="background:var(--meas)"></i><span data-t="lA">Coil A</span></span><span><i style="background:var(--true)"></i><span data-t="lB">Coil B</span></span><span id="legC"><i style="background:var(--ochre)"></i><span data-t="lC">Coil C</span></span><span><i style="background:var(--ink)"></i><span data-t="lN">Magnet N</span></span><span><i style="background:var(--steel)"></i><span data-t="lS">Magnet S</span></span><small data-t="lBr">brighter = more current</small></div>
       <div class="leg" id="legp" hidden></div>
       <div class="leg" id="legv" hidden><span><i style="background:var(--true)"></i><span data-t="lI">Current</span></span><span><i style="background:var(--ink)"></i><span data-t="lU">Voltage</span></span><span><i style="background:var(--meas)"></i><span data-t="lF">Firmware angle</span></span><small data-t="lVt">current: true value</small></div>
       <p class="note" id="mnote"></p>
@@ -337,7 +337,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   vGraph:'Real-time monitor', vMech:'Cross-section', vVec:'Vectors', vHb:'Half-bridges', noteHb:'One PWM period, the latest, renewed twice a second like a triggered oscilloscope (Freeze keeps it); the cursor sweeps it slowly and the bridges on the left show that instant, with the path of the current (moving dashes, width = current). Dead time: both MOSFETs off, a body diode carries the current (after the node swing when the current is low). ADC: instant at which the current is sampled. Phase current: arrow to the right = into the motor.', mot:'Motor (simulated)', lA:'Coil A', lB:'Coil B', lS:'Magnet S', lBr:'brighter = more current', lVt:'current: true value', lC:'Coil C', lN:'Magnet N', lI:'Current', lU:'Voltage', lF:'Firmware angle', notePol:'One wheel turn (cursor = wheel mark), average of the last turns. Dashed circle = mean, outward = above. ±: largest deviation of the ring. Speed: true; iq, id: firmware. Red dots: stalls.', notePolE:'One electrical turn (cursor = rotor d axis), average of the last turns. Dashed circle = mean, outward = above. ±: largest deviation of the ring. Speed: true; iq, id: firmware. Red dots: stalls.',
   sensor:'Sensor',
   modn:'Defaults: the values of the selected board (Control card); its description above says which are measured on the bench and which are estimates.',
-  noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The hall sensors are not used by this build (encoder, magnetic or sensorless). Vectors view: angle seen by the firmware against the true angle.',
+  noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechSt:'Simplified cross-section of the stepper at the true mechanical angle: rotor poles (2 per pole pair) and stator teeth coloured by coil (A, B; brighter = more current). Vectors view: the two coils are 90° apart.', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The hall sensors are not used by this build (encoder, magnetic or sensorless). Vectors view: angle seen by the firmware against the true angle.',
   noteVec:(e,h)=>`Electrical frame (1 turn = 1/${PPN} wheel turn). Firmware angle − true angle: ${e}°` + (h == null ? '' : ` · hall state ${h}`),
   cmd:'Command: ME1, MC1, M2, MVP0.3, D0.6, X…',
 
@@ -385,7 +385,10 @@ const MOTORS = {
  wheel: {name:'Hoverboard wheel', p:{J:0.004, tc:0.12, B:0.003, hoff:-2, hea:-1.1, heb:-1.7, hec:2.3, hda:1.9, hdb:6.5, hdc:-7.4},
    src:'Hoverboard hub motor (15 pole pairs), one wheel measured on the benches. Fitted: R 0.48 Ω (wiring included), L 0.369 mH, KV 17; the firmware is given these values (Firmware R: what it is told). Measured on the F103 bench wheel: hall edges (hall_calib.py, 2026-11-20), inertia 0.004 kg·m² and dry friction 0.12 N·m fitted on the low speed campaigns. Estimate: viscous friction. Other hoverboard wheels differ (hall placement, friction).'},
  wheel6427: {name:'Hoverboard wheel (F103 bench, Dec. 2026)', p:{R:0.155, Ld:0.358e-3, Lq:0.430e-3, kv:17.17, J:0.0057, tc:0.177, B:0.00289, cog:0.004, ncog:1, hjit:1, hoff:-1.1, hea:0.5, heb:-0.4, hec:-0.4, hda:0.3, hdb:0.25, hdc:0.05},
-   src:'Hoverboard hub motor (15 pole pairs) mounted on the F103 bench (board 6427) in December 2026. Measured on 2026-12-14 without the bench boards where possible: R 0.155 Ω per phase with its wiring (LCR meter, 0.31 Ω between any two phases), Ld 0.358 mH and Lq 0.430 mH (LCR meter, 0.715-0.860 mH between two phases as the rotor turns); KV 17.17 from the back-EMF of the coasting wheel on a calibrated oscilloscope (December 16); dry friction 0.177 N·m, viscous friction 0.0029 N·m·s/rad and inertia 0.0057 kg·m² on the F103 board (calibrated currents, December 16, with the torque constant of that KV). A torque of 0.004 N·m once per wheel turn (cogging setting with 1 period per turn) and a random jitter of 1° on each hall edge give the speed ripple the board shows at 2 rad/s. Hall edges from the F103 board. The F103 board reads R 0.18-0.19 Ω on this motor: a resistance gap of that board, not modelled yet (its earlier KV 17.6-17.9 came from a clock fault of the PC tool). The firmware is given these R and KV (Firmware R: what it is told; the bench firmware has 0.1664 Ω). At ±2 rad/s this model matches the board within ~10 % on current ripple and speed ripple, and stalls a few times per pass at ±0.5 rad/s like the board. Not modelled: the 6th harmonic of the d current while turning (board 0.044 A, model 0.005 A) and the fixed wheel positions where the board stalls at 0.5 rad/s.'}};
+   src:'Hoverboard hub motor (15 pole pairs) mounted on the F103 bench (board 6427) in December 2026. Measured on 2026-12-14 without the bench boards where possible: R 0.155 Ω per phase with its wiring (LCR meter, 0.31 Ω between any two phases), Ld 0.358 mH and Lq 0.430 mH (LCR meter, 0.715-0.860 mH between two phases as the rotor turns); KV 17.17 from the back-EMF of the coasting wheel on a calibrated oscilloscope (December 16); dry friction 0.177 N·m, viscous friction 0.0029 N·m·s/rad and inertia 0.0057 kg·m² on the F103 board (calibrated currents, December 16, with the torque constant of that KV). A torque of 0.004 N·m once per wheel turn (cogging setting with 1 period per turn) and a random jitter of 1° on each hall edge give the speed ripple the board shows at 2 rad/s. Hall edges from the F103 board. The F103 board reads R 0.18-0.19 Ω on this motor: a resistance gap of that board, not modelled yet (its earlier KV 17.6-17.9 came from a clock fault of the PC tool). The firmware is given these R and KV (Firmware R: what it is told; the bench firmware has 0.1664 Ω). At ±2 rad/s this model matches the board within ~10 % on current ripple and speed ripple, and stalls a few times per pass at ±0.5 rad/s like the board. Not modelled: the 6th harmonic of the d current while turning (board 0.044 A, model 0.005 A) and the fixed wheel positions where the board stalls at 0.5 rad/s.'},
+ nema17: {name:'Stepper NEMA 17 (with a load)', stepper:1, p:{pp:50, R:1.4, L:3.0e-3, kt:0.209, det:0.02, J:1.0e-4, tc:0.01, B:1.0e-3, vbus:12, fw_vsup:12, fw_align:2, shunt:0.01, csgain:50, noise:0.01},
+   init:['MVP0.05', 'MVI1', 'M0.2'],
+   src:'Two phase hybrid stepper motor NEMA 17 (17HS19-2004S1 datasheet: 2 A, 1.4 Ω, 3 mH, 59 N·cm, 200 full steps per turn: 50 pole pairs) driving a load (flywheel and viscous load such as a belt and carriage), as the nema17_load motor of Arduino-FOC-sim. Estimated, not measured: torque constant (holding torque at 2 A in both coils), detent torque, friction, inertia. Its own firmware build: StepperMotor + StepperDriver4PWM (two H-bridges) + InlineCurrentSense on both coils, encoder or magnetic sensor. The H-bridges are ideal (no switching, no dead time, no current sense error but the noise): the board only gives the supply, the PWM frequency and the loop time (no PWM view). Velocity PI for this load: P 0.05, I 1.'}};
 // SimpleFOC library compiled in: the official dev branch (the tool has SimpleFOC's defects)
 const LIBS = {
   dev: {suffix:'', init:['XR1', 'MLU4']}};  // XR1: plain SimpleFOC (the bench neither resets the voltage limit every loop nor forces MT2)
@@ -403,9 +406,12 @@ try { const q = location.hash.slice(1).split('&')[0], b = localStorage.getItem('
 const rdsSense = () => pval('rds_sense') > 0;
 const base = () => Object.assign({}, BOARDS[board].p, MOTORS[motor].p);  // preset values (over: changes on top)
 const B = () => SENSORS[sensor];
-const fileOf = b => SENSORS[b].file.replace('.js', LIBS[lib].suffix + '.js');
+const stepper = () => !!MOTORS[motor].stepper;
+// stepper motors have their own builds (StepperMotor, 4PWM, inline current sense), with an encoder or a magnetic sensor
+const STEPPER_SENSORS = ['encoder', 'magnetic'];
+const fileOf = b => (stepper() ? 'simfw_stepper_' + b + '.js' : SENSORS[b].file).replace('.js', LIBS[lib].suffix + '.js');
 // start-up commands of the build: the library's first; plain SimpleFOC has no dead-time compensation (D... dropped)
-const initCmds = () => LIBS[lib].init.concat(B().init.filter(c => lib !== 'dev' || !/^D/.test(c)), BOARDS[board].init || []);
+const initCmds = () => LIBS[lib].init.concat(B().init.filter(c => lib !== 'dev' || !/^D/.test(c)), BOARDS[board].init || [], MOTORS[motor].init || []);
 let LL = null;
 const L = () => LL || (LL = Object.assign({}, TXT));
 
@@ -415,12 +421,15 @@ const CH = {t:0,ia:1,ib:2,ic:3,mia:4,mib:5,id:6,iq:7,mid:8,miq:9,ud:10,uq:11,w:1
 // hardware model parameters by tab: sim key, names, slider range in display units (value = display / sc), decimals
 const MT = {
  motor: [
-  {k:'R', n:'Resistance R', min:0.05, max:1.5, step:0.01, sc:1, u:'Ω', d:2, h:'Phase resistance, wiring included. Sets the current PI tuning at start-up and the observer.'},
+  {k:'R', n:'Resistance R', min:0.05, max:5, step:0.01, sc:1, u:'Ω', d:2, h:'Phase resistance, wiring included. Sets the current PI tuning at start-up and the observer.'},
   {k:'Ld', n:'Inductance Ld', min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3, h:'d-axis inductance (along the magnets).'},
   {k:'Lq', n:'Inductance Lq', min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3, h:'q-axis inductance. Ld ≠ Lq adds reluctance torque.'},
+  {k:'L', n:'Inductance L', min:0.5, max:20, step:0.1, sc:1e3, u:'mH', d:2, h:'Inductance of each coil (stepper).'},
+  {k:'kt', n:'Torque constant', min:0.02, max:1, step:0.005, sc:1, u:'N·m/A', d:3, h:'Torque per amp of q current, also the back-EMF constant [V·s/rad] (stepper). The firmware is given the KV that matches it (StepperMotor: back-EMF = velocity / (KV √2), KV in rpm/V).'},
+  {k:'det', n:'Detent torque', min:0, max:0.1, step:0.001, sc:1, u:'N·m', d:3, h:'Torque that holds the rotor on a full step without current (4 per electrical turn): ripple at low speed.'},
   {k:'kv', n:'KV', min:5, max:60, step:0.5, sc:1, u:'rpm/V', d:1, h:'Speed per volt (SimpleFOC convention). Sets the back-EMF and the torque per amp.'},
   {k:'fw_R', n:'Firmware R', min:0, max:1.5, step:0.001, sc:1, u:'Ω', d:3, fw:1, h:'Phase resistance given to the firmware at the start-up (motor.phase_resistance; 0: the motor’s R above). The bench firmware has 0.1664 Ω (config.h).'},
-  {k:'pp', n:'Pole pairs', min:1, max:30, step:1, sc:1, u:'', d:0, fw:1, h:'Magnet pairs. Motor and firmware change together (new start-up).'},
+  {k:'pp', n:'Pole pairs', min:1, max:60, step:1, sc:1, u:'', d:0, fw:1, h:'Magnet pairs. Motor and firmware change together (new start-up).'},
   {k:'lsat', n:'Saturation', min:0, max:60, step:1, sc:100, u:'%', d:0, h:'Inductance drop at the saturation current (iron saturation). The firmware keeps the nominal L: its current PI is mistuned at high current.'},
   {k:'isat', n:'Saturation current', min:1, max:20, step:0.5, sc:1, u:'A', d:1, h:'Current at which the inductance has dropped by the saturation value (smooth, keeps falling above).'},
   {k:'h5', n:'Back-EMF H5', min:0, max:15, step:0.5, sc:100, u:'%', d:1, h:'Non-sinusoidal back-EMF (fraction of the fundamental): torque ripple at 6× the electrical frequency, observer angle error.'},
@@ -609,7 +618,7 @@ async function boot() {
   const m = await (await factory(sensor))();
   defs = {};
   for (const t in MT) for (const p of MT[t]) defs[p.k] = m.ccall('sim_get', 'number', ['string'], [p.k]);  // build defaults, before the start-up
-  Object.assign(defs, base());  // the board and motor presets are the defaults of the page
+  for (const [k, v] of Object.entries(base())) if (!Number.isNaN(defs[k])) defs[k] = v;  // the board and motor presets are the defaults of the page (keys this build has: the stepper builds have no inverter)
   m.ccall('sim_init', 'number', ['string'], [Object.entries(Object.assign(base(), over)).filter(([k]) => !fixedFw(k)).map(([k, v]) => k + '=' + v).join(' ')]);
   M = m; readOut();
   $('load').hidden = true; $('app').hidden = false;
@@ -785,7 +794,7 @@ function drawMotor() {
     h += `<path d="${arc(108, 126, a0, a1)}" fill="${on ? Mc : R}" fill-opacity="${on ? 0.85 : 0.5}"/>`;
     const [tx, ty] = P(117, a0 + 30 * deg); h += `<text x="${tx}" y="${ty + 4}" text-anchor="middle">${code}</text>`;
   }
-  [['A', 0], ['B', 120], ['C', 240]].forEach(([nm, a], k) => {
+  (stepper() ? [['A', 0], ['B', 90]] : [['A', 0], ['B', 120], ['C', 240]]).forEach(([nm, a], k) => {
     const [x1, y1] = P(132, a * deg), [x2, y2] = P(146, a * deg);
     h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${I}" stroke-width="2"/>`;
     const ip = at([CH.ia, CH.ib, CH.ic][k], i), [px, py] = P(Math.min(100, Math.abs(ip) * 30), a * deg + (ip < 0 ? Math.PI : 0));
@@ -949,7 +958,7 @@ function buildMech() {
   for (let j = 0; j < SL; j++) {
     const ad = (j - 1) * tp, a = ad * deg, e = PPN * ad * deg;
     let ph = 0, best = -1;
-    [0, 240, 120].forEach((ax, q) => { const c = Math.abs(Math.cos(e - ax * deg)); if (c > best + 1e-9) { best = c; ph = q; } });
+    (stepper() ? [0, 90] : [0, 240, 120]).forEach((ax, q) => { const c = Math.abs(Math.cos(e - ax * deg)); if (c > best + 1e-9) { best = c; ph = q; } });
     TPH.push(ph);
     const w = 0.45 * tp, b1 = 1.9 * k, b2 = 2.4 * k;
     h += `<path id="cl${j}" d="${wedge(73, 101, a, 0.465 * tp * deg)}" style="fill:var(${['--meas', '--true', '--ochre'][ph]})" fill-opacity=".2"/>`;
@@ -1065,7 +1074,7 @@ function polShow() {
   $('spol').hidden = view !== 'mech' && view !== 'vec'; $('spol').classList.toggle('on', on); $('spol').setAttribute('aria-pressed', on);
   $('legm').hidden = view !== 'mech' || pol; $('legv').hidden = view !== 'vec' || pole; $('legp').hidden = !on;
   if (on) $('mnote').textContent = view === 'mech' ? L().notePol : L().notePolE;
-  else if (view === 'mech') $('mnote').textContent = B().halls ? L().noteMech : L().noteMechNH;
+  else if (view === 'mech') $('mnote').textContent = stepper() ? L().noteMechSt : B().halls ? L().noteMech : L().noteMechNH;
   pslow = 0;
 }
 function polSet(k, on) {
@@ -1168,7 +1177,7 @@ function buildConfig() {
   const pre = TABS_OF.board.includes(ctab) ? BOARDS[board] : MOTORS[motor];
   $('mtn').textContent = (ctab === 'sensor' ? l.mtn.sensor[sensor] : l.mtn[ctab]) + (ctab === 'supply' ? ' (' + pre.name + ')' : ' — ' + pre.name + ': ' + pre.src);  // supply: not the board's
   $('mcopy').hidden = ctab !== 'motor'; $('modn').hidden = !['board', 'pwm', 'cs'].includes(ctab);
-  const srcRow = ctab !== 'supply' ? '' : `<label class="sl"><span>${l.src}</span><select id="msrc" style="grid-column:2/4">${
+  const srcRow = ctab !== 'supply' || stepper() ? '' : `<label class="sl"><span>${l.src}</span><select id="msrc" style="grid-column:2/4">${
     ['lab', 'bat', 'custom'].map(k => `<option value="${k}"${k === src ? ' selected' : ''}>${l.srcs[k]}</option>`).join('')}</select></label>
     <p class="note" style="margin:0">${l.srcn[src]}</p>`;
   // a parameter the build does not have (sim_get NaN: firmware side of the simulated board on a real board profile) is not shown
@@ -1218,7 +1227,9 @@ $('mlink').onclick = async () => {
   catch (e) { $('mlink').textContent = L().linkNo; }
   setTimeout(() => { $('mlink').textContent = L().mlink; }, 1800);
 };
-$('mcopy').onclick = () => sendAll(['MR' + +pval('R').toFixed(4), 'MID' + +pval('Ld').toFixed(7), 'MIQ' + +pval('Lq').toFixed(7), 'MK' + +pval('kv').toFixed(2)]);
+$('mcopy').onclick = () => sendAll(stepper()
+  ? ['MR' + +pval('R').toFixed(4), 'MID' + +pval('L').toFixed(7), 'MIQ' + +pval('L').toFixed(7), 'MK' + +(60 / (2 * Math.PI * pval('kt') * Math.SQRT2)).toFixed(2)]
+  : ['MR' + +pval('R').toFixed(4), 'MID' + +pval('Ld').toFixed(7), 'MIQ' + +pval('Lq').toFixed(7), 'MK' + +pval('kv').toFixed(2)]);
 
 // ---------------------------------------------------------------- controls (Studio)
 function commit(i) {  // Enter / leaving a changed field: one Commander command, the value is then read back
@@ -1428,7 +1439,14 @@ $('cc').onclick = e => { const b = e.target.closest('button'); if (!b) return;
 $('cca').onclick = () => { const c = $('ccv').value.trim(); if (!c) return; saveCc(ccList().concat({n: $('ccn').value.trim() || c, c})); $('ccn').value = ''; $('ccv').value = ''; };
 
 // ---------------------------------------------------------------- position sensor (firmware build), texts
-$('ssens').innerHTML = Object.keys(SENSORS).map(k => `<option value="${k}">${SENSORS[k].name}</option>`).join('');
+// a stepper motor: encoder or magnetic only (its builds); the other sensors are greyed out
+function sensOpts() {
+  $('ssens').innerHTML = Object.keys(SENSORS).map(k => { const no = stepper() && !STEPPER_SENSORS.includes(k);
+    return `<option value="${k}"${no ? ' disabled' : ''}>${SENSORS[k].name}${no ? ' (not with a stepper)' : ''}</option>`; }).join('');
+  $('ssens').value = sensor;
+}
+if (stepper() && !STEPPER_SENSORS.includes(sensor)) sensor = 'encoder';
+sensOpts();
 $('sboard').innerHTML = Object.keys(BOARDS).map(k => `<option value="${k}">${BOARDS[k].name}</option>`).join('');
 $('smotor').innerHTML = Object.keys(MOTORS).map(k => `<option value="${k}">${MOTORS[k].name}</option>`).join('');
 $('sboard').value = board; $('smotor').value = motor;
@@ -1439,7 +1457,9 @@ function setPreset(kind, v) {
   for (const t of TABS_OF[kind]) for (const p of MT[t]) delete over[p.k];
   if (kind === 'board') src = 'lab';
   try { localStorage.setItem('benchsim.' + kind, v); } catch (e) {}
-  saveHash(); restart();
+  sensOpts();
+  if (stepper() && !STEPPER_SENSORS.includes(sensor)) { setSensor('encoder'); return restart(); }
+  saveHash(); applyText(); restart();
 }
 $('sboard').onchange = e => setPreset('board', e.target.value);
 $('smotor').onchange = e => setPreset('motor', e.target.value);
@@ -1456,6 +1476,9 @@ function applyText() {
   LL = null;
   document.querySelectorAll('[data-t]').forEach(el => { const v = L()[el.dataset.t]; if (typeof v === 'string') el.textContent = v; });
   $('cmd').placeholder = L().cmd; 
+  // stepper: ideal H-bridges, no half-bridge view
+  const hbB = $('views').querySelector('[data-v="hb"]'); hbB.hidden = stepper(); if ($('legC')) $('legC').hidden = stepper();
+  if (stepper() && view === 'hb') $('views').querySelector('[data-v="mech"]').click();
   polShow();
   buildConfig(); buildGraphCtl(); buildCc(); viewLabels();
 }

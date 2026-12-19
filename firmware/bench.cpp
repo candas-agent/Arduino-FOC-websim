@@ -5,9 +5,9 @@ Stream& bench_io = Serial;
 
 // Ld must be given: with 4 arguments only Lq is set, Ld stays NOT_SET (-12345) and tuneCurrentController()
 // then computes PID_current_d.P = -12345 * 2*pi*BW (positive feedback, instant overcurrent in foc_current)
-BLDCMotor motor = BLDCMotor(POLE_PAIRS, PHASE_RESISTANCE, KV_RATING, PHASE_INDUCTANCE, PHASE_INDUCTANCE);
-BLDCDriver6PWM driver = BLDCDriver6PWM(DRIVER_PINS);
-LowsideCurrentSense currentSense = LowsideCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);
+BenchMotor motor = BenchMotor(POLE_PAIRS, PHASE_RESISTANCE, KV_RATING, PHASE_INDUCTANCE, PHASE_INDUCTANCE);
+BenchDriver driver = BenchDriver(DRIVER_PINS);
+BenchCurrentSense currentSense = BenchCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);
 Commander command = Commander(bench_io);
 MXLEMMINGObserverSensor observer = MXLEMMINGObserverSensor(motor);  // after motor: reads its KV and pole pairs
 #ifdef HALL_A_PIN
@@ -569,6 +569,9 @@ static const float OFFTRACK_MAX_A = 0.1f;  // [A] limit of the total shift
 #define OFFTRACK_SIGN 1.0f
 #endif
 static void offsetTracking() {
+#ifdef SIM_STEPPER
+  return;  // XA: three phase low side sense only
+#endif
   uint32_t now = micros();
   float dt = (now - offtrack_us) * 1e-6f;
   offtrack_us = now;
@@ -581,9 +584,11 @@ static void offsetTracking() {
     offtrack_s += (2.0f * motor.current_sp * sn - offtrack_s) * k;
     offtrack_c += (2.0f * motor.current_sp * cs - offtrack_c) * k;
   }
+#ifndef SIM_STEPPER
   float cm = (motor.Ua + motor.Ub + motor.Uc) / 3.0f;
   offtrack_ua += (motor.Ua - cm - offtrack_ua) * k;
   offtrack_ub += (motor.Ub - cm - offtrack_ub) * k;
+#endif
   if (offtrack_tau <= 0) return;
   // setpoint ripple = projection on the q axis (-sin, cos) of the stator vector to remove: alpha s, beta c ... signs
   // checked on the virtual bench (test_native/benchfw), mapped to the measured phases a, b (c = -a - b)
@@ -644,6 +649,9 @@ static void replayCalibration(const char* arg) {
   if (arg[0] == '1') {
     bench_io.println(F("XZ1: no ADC self-calibration in this build, offsets only"));
   }
+#ifdef SIM_STEPPER
+  bench_io.println(F("XZ: not in the stepper build (inline current sense)"));
+#else
   const float oa = currentSense.offset_ia, ob = currentSense.offset_ib;
   driver.enable();
   driver.setPwm(driver.voltage_limit / 2, driver.voltage_limit / 2, driver.voltage_limit / 2);
@@ -669,6 +677,7 @@ static void replayCalibration(const char* arg) {
   bench_io.print(F("XZ: offsets recalibrated, measured currents shifted [A]: a "));
   bench_io.print(-(currentSense.offset_ia - oa) * currentSense.gain_a, 4);
   bench_io.print(F(" b ")); bench_io.println(-(currentSense.offset_ib - ob) * currentSense.gain_b, 4);
+#endif
 }
 
 
@@ -844,7 +853,9 @@ void bench_setup() {
 
   driver.voltage_power_supply = SUPPLY_VOLTAGE;
   driver.pwm_frequency = BENCH_PWM_FREQUENCY;
+#ifndef SIM_STEPPER
   driver.dead_zone = DEAD_ZONE;
+#endif
 #ifdef DRIVER_VOLTAGE_LIMIT_RATIO
   driver.voltage_limit = SUPPLY_VOLTAGE * DRIVER_VOLTAGE_LIMIT_RATIO;
 #endif

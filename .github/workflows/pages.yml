@@ -42,7 +42,7 @@ jobs:
       - name: Native builds and smoke test
         run: |
           set -e
-          for s in hall encoder magnetic sensorless; do ./build.sh $RUNNER_TEMP/foc $RUNNER_TEMP/drv $s; done
+          for s in hall encoder magnetic sensorless stepper_encoder stepper_magnetic; do ./build.sh $RUNNER_TEMP/foc $RUNNER_TEMP/drv $s; done
           ./simfw_hall script=test/smoke.txt | tee smoke.out
           # the three safety cuts of the script, in order, and no other cut
           got=$(grep -o 'MOTOR DISABLED: .*' smoke.out | tr '\n' '|')
@@ -53,7 +53,7 @@ jobs:
           version: ${{ env.EMSDK_VERSION }}
           actions-cache-folder: emsdk-cache
       - name: WebAssembly builds
-        run: for s in hall encoder magnetic sensorless; do ./build.sh $RUNNER_TEMP/foc $RUNNER_TEMP/drv $s web; done
+        run: for s in hall encoder magnetic sensorless stepper_encoder stepper_magnetic; do ./build.sh $RUNNER_TEMP/foc $RUNNER_TEMP/drv $s web; done
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -104,7 +104,7 @@ jobs:
         if: steps.has.outputs.yes
         run: |
           set -e
-          for s in hall encoder magnetic sensorless; do ./build.sh $RUNNER_TEMP/foc $RUNNER_TEMP/drv $s web; done
+          for s in hall encoder magnetic sensorless stepper_encoder stepper_magnetic; do ./build.sh $RUNNER_TEMP/foc $RUNNER_TEMP/drv $s web; done
           # where the page was built from, shown in the page source
           echo "<!-- ${{ github.repository }} ${{ matrix.branch }} $(git rev-parse --short HEAD), Arduino-FOC-sim $(git -C ext/arduino-foc-sim describe --tags --always) -->" >> web/index.html
       - uses: actions/upload-artifact@v4

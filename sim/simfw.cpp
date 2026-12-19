@@ -25,6 +25,46 @@
 #endif
 #include "plant.h"
 #include "vscope.h"
+#ifdef SIM_STEPPER
+#include "stepper.h"
+// Stepper build (SIM_STEPPER): the two phase stepper model of Arduino-FOC-sim (sim/model/stepper.cpp: two coils on
+// two ideal H-bridges, no switching, no dead time) behind the names of the three phase Plant that the rest of this
+// file and the page use: "phases" A, B, C are coil A, coil B and 0; th is the electrical angle; the bus is ideal
+// (vb = vbus, the supply current is the power the bridges take divided by vbus).
+class SimPlant {
+ public:
+  StepperPlant s;
+  StepperParams& P;
+  double w = 0, th = 0, iq = 0, id = 0, vb = 0, isup = 0, iq_acc = 0, i2_acc = 0, isup_acc = 0;
+  long nconv = 0;
+  bool scope_req = false, scope_ready = false;
+  explicit SimPlant(const StepperParams& p) : s(p), P(s.P) { sync(); }
+  double time() const { return s.time(); }
+  // in pieces of at most one PWM period, for the time integrals (loop averages of the page)
+  void advance(double dt) {
+    const double end = s.time() + dt;
+    while (end - s.time() > 1e-12) {
+      const double h = std::min(end - s.time(), 1.0 / P.fpwm);
+      s.advance(h);
+      sync();
+      double a, b; s.coilCurrents(a, b);
+      iq_acc += iq * h; i2_acc += (a * a + b * b) * h; isup_acc += isup * h;
+    }
+  }
+  void sync() {
+    w = s.w; th = s.elAngle(); iq = s.iq(); id = s.id(); vb = P.vbus;
+    double a, b; s.coilCurrents(a, b);
+    isup = s.enabled() ? (s.duty(0) * a + s.duty(1) * b) : 0;  // [A] from the bus: duty x coil current per bridge
+  }
+  double mechAngle() const { return s.mechAngle(); }
+  void phaseCurrents(double& a, double& b, double& c) const { s.coilCurrents(a, b); c = 0; }
+  int hallCode() const { return 0; }
+  int encA() const { return s.encA(); }
+  int encB() const { return s.encB(); }
+};
+#else
+typedef Plant SimPlant;
+#endif
 #include "bench.h"
 #include <SPI.h>
 #include "drivers/hardware_api.h"
@@ -110,6 +150,8 @@ static Cfg cfg = {
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
+    // stepper build (SIM_STEPPER): coil inductance [H], torque constant [N m/A], detent torque [N m]
+    {"L", 3.0e-3}, {"kt", 0.209}, {"det", 0.02},
     {"lsat", 0}, {"isat", 10}, {"h5", 0}, {"h7", 0}, {"tset", 0},
     // per leg (half-bridge A, B, C) differences of the gate drive (plant.h): extra dead time [s] and edge shift [s]
     {"dta", 0}, {"dtb", 0}, {"dtc", 0}, {"dsa", 0}, {"dsb", 0}, {"dsc", 0},
@@ -148,14 +190,14 @@ static Cfg cfg = {
     // point of the floating motor [V] (< 0: half the bus)
     {"scpi", 0}, {"scope_noise", 0.01}, {"scope_vn", -1}};
 
-static Plant* g_plant = nullptr;
+static SimPlant* g_plant = nullptr;
 int sim_pole_pairs = 15;
 float sim_supply_voltage = 26, sim_dead_zone = 0.01335f, sim_cs_shunt = 0.008f, sim_cs_gain = -2.5f, sim_encoder_ppr = 1024;
 float sim_align_voltage = 1.5f, sim_current_bandwidth = 100.0f;
 bool sim_cs_cal_driver = true;
 long sim_pwm_frequency = 16000;
 int sim_cs_pin_c = _NC;
-extern LowsideCurrentSense currentSense;
+extern BenchCurrentSense currentSense;
 #ifdef ENCODER_A_PIN
 extern Encoder encoder;
 #endif
@@ -231,7 +273,17 @@ void delay(unsigned long ms) { if (g_plant) SIM_ADVANCE(ms * 1e-3); }
 void delayMicroseconds(unsigned int us) { if (g_plant) SIM_ADVANCE(us * 1e-6); }
 static int self_hold = -1;
 void pinMode(int, int) {}
+#ifdef SIM_STEPPER
+static int g_coil_en[2] = {0, 0};  // enable pins of the bridges of coils A and B
+static void stepperEnable();
+#endif
 void digitalWrite(int pin, int v) {
+#ifdef SIM_STEPPER
+  if (pin == SIM_STEPPER_EN_A || pin == SIM_STEPPER_EN_B) {
+    g_coil_en[pin == SIM_STEPPER_EN_B] = v != 0;
+    stepperEnable();
+  }
+#endif
   (void)pin; (void)v;
 }
 // the pins the motor's hall wires are on: BENCH_SWAP_HALL_AB only swaps the firmware's inputs, not the wires
@@ -290,6 +342,7 @@ static void encEdge(int k) {
   (void)k;
 }
 
+#ifndef SIM_STEPPER
 // ---------------------------------------------------------------- SimpleFOC hardware_api
 struct SimPwm { long freq; float dead_zone; };
 static SimPwm g_pwm;
@@ -351,6 +404,45 @@ float _readADCVoltageLowSide(const int pin, const void*) {
   return (float)v;
 }
 
+#else
+// ---------------------------------------------------------------- SimpleFOC hardware_api: stepper (SIM_STEPPER)
+// StepperDriver4PWM: coil A between PWM 1A and 1B, coil B between 2A and 2B, coil voltage (duty 1B - duty 1A) x bus
+// (the library drives 1B for a positive voltage, as Arduino-FOC-sim sim/hal.cpp); each bridge switches while its
+// enable pin is high (SIM_STEPPER_EN_A / _B), otherwise the coil only conducts through the body diodes.
+struct SimPwm { long freq; };
+static SimPwm g_pwm;
+static void stepperEnable() { if (g_plant) g_plant->s.setCoilEnable((g_coil_en[0] ? 1 : 0) | (g_coil_en[1] ? 2 : 0)); }
+void* _configure4PWM(long pwm_frequency, const int, const int, const int, const int) {
+  if (!pwm_frequency || pwm_frequency == NOT_SET) pwm_frequency = BENCH_PWM_FREQUENCY;
+  g_pwm = {pwm_frequency};
+  g_plant->s.configure((double)pwm_frequency);
+  return &g_pwm;
+}
+void _writeDutyCycle4PWM(float a1, float b1, float a2, float b2, void*) {
+  g_plant->s.setCoils(b1 - a1, b2 - a2);
+  stepperEnable();
+}
+// inline current sense on both coils: mid-scale + current x shunt x gain (not inverting), the sense noise of the
+// board profile (noise [A] rms), quantised on 12 bits
+struct SimAdc { int pinA, pinB; };
+static SimAdc g_adc;
+void* _configureADCInline(const void*, const int pinA, const int pinB, const int) {
+  g_adc = {pinA, pinB};
+  return &g_adc;
+}
+static std::mt19937 cs_rng(3);
+float _readADCVoltageInline(const int pin, const void*) {
+  double a, b, c;
+  g_plant->phaseCurrents(a, b, c);
+  double i = pin == g_adc.pinA ? a : pin == g_adc.pinB ? b : 0;
+  if (cfg["noise"] > 0) i += std::normal_distribution<double>(0, cfg["noise"])(cs_rng);
+  double v = cfg["adc_mid"] + i * (double)CS_SHUNT * (double)CS_GAIN;
+  double q = 3.3 / std::pow(2.0, cfg["adc_bits"]);
+  v = std::max(0.0, std::min(3.3, std::round(v / q) * q));
+  return (float)v;
+}
+#endif
+
 // ---------------------------------------------------------------- simulation
 static FILE* g_trace = nullptr;
 static double g_trace_dt = 0, g_trace_next = 0;
@@ -379,7 +471,9 @@ static void step() {
   }
   us -= g_loop_used;                            // time already spent inside the loop (us_call)
   if (us > 0) g_plant->advance(us * 1e-6);
+#ifndef SIM_STEPPER
   if (g_vscope) g_vscope->record(*g_plant);
+#endif
   if (g_trace && g_plant->time() >= g_trace_next) { traceRow(); g_trace_next += g_trace_dt; }
 }
 
@@ -399,6 +493,65 @@ static void printState() {
 }
 
 // plant parameters that can change while running (`set key=value`, page sliders)
+#ifdef SIM_STEPPER
+// stepper build: the parameters of the stepper model (stepper.h); kt torque constant [N m/A] (= back-EMF constant
+// [V s/rad]), det detent torque [N m], L coil inductance [H]. The other keys of cfg (three phase model, inverter)
+// do not exist for the page (sim_get NaN: not shown).
+static double* plantParam(const std::string& k) {
+  if (!g_plant) return nullptr;
+  StepperParams& P = g_plant->P;
+  std::map<std::string, double*> m = {{"R", &P.R}, {"L", &P.L}, {"kt", &P.kt}, {"det", &P.det}, {"vbus", &P.vbus},
+      {"J", &P.J}, {"B", &P.B}, {"tc", &P.tc}, {"tl", &P.tl}};
+  auto it = m.find(k);
+  return it == m.end() ? nullptr : it->second;
+}
+static const char* const STEPPER_CFG[] = {"loop_us", "loop_jit", "us_call", "us0", "pp", "noise", "seed", "th0",
+    "tload", "fw_vsup", "pwm", "shunt", "csgain", "ppr", "mag_offset", "mag_ecc", "mag_ecc_ph", "fw_align", "fw_cbw",
+    "fw_R", "adc_mid", "adc_bits", "stamp", "echo", "serve", "speed", "R", "L", "kt", "det", "vbus", "J", "B", "tc", "tl"};
+static bool stepperKey(const std::string& k) { for (const char* x : STEPPER_CFG) if (k == x) return true; return false; }
+static bool setPlant(const std::string& k, double v) {
+  if (double* p = plantParam(k)) {
+    *p = v;
+    if (cfg.count(k)) cfg[k] = v;
+    return true;
+  }
+  if (stepperKey(k) && cfg.count(k)) { cfg[k] = v; return true; }
+  return false;
+}
+static bool getParam(const std::string& k, double& v) {
+  if (double* p = plantParam(k)) { v = *p; return true; }
+  if (stepperKey(k) && cfg.count(k)) { v = cfg[k]; return true; }
+  return false;
+}
+// firmware KV that gives the model's back-EMF: StepperMotor::estimateBEMF = vel / (KV sqrt 2) / (2 pi / 60)
+static double stepperKV(double kt) { return 60.0 / (2 * M_PI * kt * std::sqrt(2.0)); }
+static void startFirmware() {
+  StepperParams sp;
+  sp.vbus = cfg["vbus"]; sp.fpwm = cfg["pwm"]; sp.pp = (int)cfg["pp"]; sp.R = cfg["R"]; sp.L = cfg["L"];
+  sp.kt = cfg["kt"]; sp.det = cfg["det"]; sp.J = cfg["J"]; sp.B = cfg["B"]; sp.tc = cfg["tc"]; sp.tl = cfg["tl"];
+  sp.tload = cfg["tload"]; sp.th0 = cfg["th0"] * M_PI / 180;
+  sim_supply_voltage = (float)cfg["fw_vsup"]; sim_pwm_frequency = (long)cfg["pwm"];
+  sim_cs_shunt = (float)cfg["shunt"]; sim_cs_gain = (float)cfg["csgain"];  // inline amplifier, not inverting
+  sim_encoder_ppr = (float)cfg["ppr"];
+  sim_align_voltage = (float)cfg["fw_align"]; sim_current_bandwidth = (float)cfg["fw_cbw"];
+  currentSense = InlineCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);  // constructed before these values were known
+  motor.phase_resistance = (float)(cfg["fw_R"] > 0 ? cfg["fw_R"] : cfg["R"]);
+  motor.axis_inductance = {(float)cfg["L"], (float)cfg["L"]};
+  motor.phase_inductance = (float)cfg["L"];
+  motor.KV_rating = (float)stepperKV(cfg["kt"]);
+  sim_pole_pairs = (int)cfg["pp"];
+  motor.pole_pairs = sim_pole_pairs;
+  observer.flux_linkage = 60 / (_SQRT3 * _PI * motor.KV_rating * motor.pole_pairs * 2);  // as its constructor
+#ifdef ENCODER_A_PIN
+  encoder.cpr = ENCODER_PPR;
+  sp.ppr = ENCODER_PPR;
+#endif
+  g_plant = new SimPlant(sp);
+  g_plant->s.onEnc = encEdge;
+  SimSerial::stamp = cfg["stamp"] != 0;
+  setup();
+}
+#else
 static double* plantParam(const std::string& k) {
   if (!g_plant) return nullptr;  // before the start-up: the cfg values (board profile)
   PlantParams& P = g_plant->P;
@@ -428,6 +581,7 @@ static bool setPlant(const std::string& k, double v) {
 }
 static bool getParam(const std::string& k, double& v) {
   if (double* p = plantParam(k)) { v = *p; return true; }
+  if (k == "L" || k == "kt" || k == "det") return false;  // stepper model only
   if (cfg.count(k)) { v = cfg[k]; return true; }
   return false;
 }
@@ -479,6 +633,7 @@ static void startFirmware() {
   Plant& plant = *g_plant;
   plant.P.offa = cfg["offa"]; plant.P.offb = cfg["offb"]; plant.P.gaina = cfg["gaina"]; plant.P.gainb = cfg["gainb"];
 }
+#endif  // SIM_STEPPER
 
 #ifndef __EMSCRIPTEN__
 // ---------------------------------------------------------------- server for the Python tools (tools/board_mem.py)
@@ -544,7 +699,11 @@ static int serve(int port) {
   // virtual scope (vscope.h): its own port, one client, SCPI lines
   int sls = -1, scl = -1;
   std::string srx;
+#ifndef SIM_STEPPER
   if (cfg["scpi"] > 0) {
+#else
+  if (false) {
+#endif
     static VScope vs(cfg["scope_noise"], cfg["scope_vn"]);
     g_vscope = &vs;
     sls = socket(AF_INET, SOCK_STREAM, 0);
@@ -633,7 +792,7 @@ int main(int argc, char** argv) {
     cfg[k] = strtod(a.c_str() + e + 1, nullptr);
   }
   startFirmware();
-  Plant& plant = *g_plant;
+  SimPlant& plant = *g_plant;
 
   if (cfg["serve"] > 0) return serve((int)cfg["serve"]);
   FILE* in = script ? fopen(script, "r") : stdin;
@@ -778,6 +937,10 @@ EMSCRIPTEN_KEEPALIVE int sim_set(const char* k, double v) { return setPlant(k, v
 // half-bridge view: record the next whole PWM period, then read it: [n, Ts, dead time (programmed + switching delay)
 // / Ts, programmed / Ts, bus V, duty a b c, enable mask, ADC samples, their times a b c], then n x (t, node V a b c,
 // current a b c, state a b c: 1 high side on, 0 low side on, 2 both off); 0 until the period is complete
+#ifdef SIM_STEPPER
+EMSCRIPTEN_KEEPALIVE void sim_scope_req() {}
+EMSCRIPTEN_KEEPALIVE float* sim_scope() { return nullptr; }  // ideal H-bridges: no switching to show
+#else
 EMSCRIPTEN_KEEPALIVE void sim_scope_req() { if (g_plant) { g_plant->scope_req = true; g_plant->scope_ready = false; } }
 EMSCRIPTEN_KEEPALIVE float* sim_scope() {
   static std::vector<float> o;
@@ -790,6 +953,7 @@ EMSCRIPTEN_KEEPALIVE float* sim_scope() {
   g_plant->scope_ready = false;
   return o.data();
 }
+#endif
 // firmware state and parameters, read from the motor object (the page's Studio view shows them as a device would
 // answer its commands): see the PARAMS list in web/index.html for the order
 static float g_params[64];
