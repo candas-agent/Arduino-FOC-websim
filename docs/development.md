@@ -4,7 +4,7 @@
 
 | Path | Content |
 |---|---|
-| `firmware/` | the bench firmware: SimpleFOC set-up, commands, safety cuts, recorder; `board_sim.h` is the simulated board, one position sensor per build |
+| `firmware/` | the bench firmware: SimpleFOC set-up, commands, safety cuts, recorder; `board_sim.h` is the simulated board, one position sensor per build; `SIM_STEPPER` builds (`stepper_encoder`, `stepper_magnetic`) use `StepperMotor`, `StepperDriver4PWM` and `InlineCurrentSense` |
 | `sim/simfw.cpp` | the simulated MCU (hardware API, pins, SPI, `Serial`, time), the native console and the functions the page calls (`sim_init`, `sim_cmd`, `sim_run`, …) |
 | `sim/stub/` | Arduino and SPI headers for the PC |
 | `ext/arduino-foc-sim/` | submodule: the motor and power stage model (`sim/model/plant.cpp`) |
@@ -27,7 +27,7 @@ printf 'MT2\nMC1\nM5\nME1\n@3\n?\nME0\n' | ./simfw_magnetic
 ./simfw_hall script=test/smoke.txt
 
 # browser (Emscripten: source <emsdk>/emsdk_env.sh)
-for s in hall encoder magnetic sensorless; do ./build.sh ../Arduino-FOC ../Arduino-FOC-drivers $s web; done
+for s in hall encoder magnetic sensorless stepper_encoder stepper_magnetic; do ./build.sh ../Arduino-FOC ../Arduino-FOC-drivers $s web; done
 cd web && python3 -m http.server     # then open http://localhost:8000
 
 # page test (needs the playwright package and its Chromium)

@@ -36,10 +36,11 @@ The bench power source. Large figures: the source voltage setting and the curren
 | Item | What it does |
 |---|---|
 | **Board** | Preset of the power stage parameters: B-G431B-ESC1 (12 V, 3 shunts) or STM32F103 (26 V, current read across the low side MOSFETs). Restarts the firmware. The Configuration tabs show each value and say which ones were measured. |
-| **Motor** | Preset of the motor and wheel: hoverboard hub wheel (two measured sets). |
-| **Sensor** | Firmware build: Hall (smoothing), Hall (raw), Encoder, Magnetic (AS5047 SPI), Sensorless. Loads that build and restarts; the control loop, torque mode, target and enable are kept. |
-| **Control loop** | `motor.controller` (`MC`): Torque, Velocity, Angle, Velocity open loop, Angle open loop. Closed loop modes are greyed out without a sensor. |
-| **Torque** | `motor.torque_controller` (`MT`): Voltage, DC current, FOC current. |
+| **Motor** | Preset of the motor and wheel: hoverboard hub wheel (two measured sets), or a NEMA 17 stepper with a load. The stepper has its own firmware builds (`StepperMotor`, `StepperDriver4PWM`, `InlineCurrentSense`) on ideal H-bridges: encoder or magnetic sensor only (the other sensors are greyed out; a hall link opens the encoder), no half-bridge view, and the Configuration tabs only show what that model has (coil R and L, torque constant, detent torque…). |
+| **Sensor** | Firmware build: Hall (smoothing), Hall (raw), Encoder, Magnetic (AS5047 SPI), Sensorless (stepper: Encoder, Magnetic). Loads that build and restarts; the control loop, torque mode, target and enable are kept. |
+| **Control loop** | `motor.controller` (`MC`): Torque, Velocity, Angle, Velocity open loop, Angle open loop, Angle (no cascade). Closed loop modes are greyed out without a sensor. Angle (no cascade): the angle P outputs the torque target directly; choosing it with the angle D at 0 first sets P and D for this motor (15 rad/s, damping 0.7, from the model's inertia and KV, shown in the command line), and leaving it puts the gains back. |
+| **Torque** | `motor.torque_controller` (`MT`): Voltage, DC current, FOC current, Estimated current (q voltage = R × target + back-EMF from the firmware R and KV, no current loop). |
+| **Modulation** | `motor.foc_modulation` (`MWT`): Sine PWM, Space vector PWM, Trapezoid 120°, Trapezoid 150° (on a phone: in the Device tab). The trapezoids leave one leg floating: on the boards that read the current across the MOSFETs, that leg reads a wrong current, so the current torque modes fail there (voltage torque or the ESC1 shunts work). |
 
 ### Target card
 
@@ -136,13 +137,13 @@ bookmark), **Reset all** (back to the presets), **Show help / Hide help** (one l
 | Tab | Content |
 |---|---|
 | **PID** | **Select PID** (Velocity, Angle, Current q, Current d), then its proportional, integral and derivative gains, output ramp, output limit and low pass filter time constant (`MVP`, `MVI`, `MQI`, …). |
-| **Device** | Motion downsample (`MCD`), current, velocity and voltage limits (`MLC`, `MLV`, `MLU`), overspeed and overcurrent cuts (`XS`, `XI`, 0 = off; both off at the start-up of the page). |
+| **Device** | Motion downsample (`MCD`), current, velocity and voltage limits (`MLC`, `MLV`, `MLU`), overspeed and overcurrent cuts (`XS`, `XI`, 0 = off; both off at the start-up of the page), modulation (`MWT`), feed-forward inputs of SimpleFOC dev (velocity `XW`, q current `XQ`, q voltage `XU`) and the bench's friction feed-forward (`XF`), current PI auto-tuning: a bandwidth in Hz then Enter (`MFC`, also in the Tuning pop-up). |
 | **Real motor** | The simulated motor: R, Ld, Lq, KV, pole pairs, saturation, 5th / 7th back-EMF harmonics, and Firmware R (what the firmware is told). The firmware starts with these values; a change afterwards changes the motor only (the firmware then has wrong motor data) until **Copy to the firmware** (`MR`, `MID`, `MIQ`, `MK`) or the next start-up. **Defaults**: the preset values. |
 | **Mechanics** | Load torque, inertia, dry and viscous friction, cogging. |
 | **Sensor** | Hall builds: common offset, placement error and duty error of each hall, hysteresis, edge jitter. Encoder: lines per turn. Magnetic: magnet zero on the rotor, magnet eccentricity. Sensorless: nothing. |
 | **Supply** | **Power source**: Lab power supply (absorbs no current: braking charges the bus), Battery (absorbs it), Custom (source voltage, resistance, current it can absorb, current limit). |
 | **Power stage** | Firmware supply voltage, bus capacitance, R_ds_on, firmware align voltage and current bandwidth, body diode drop. |
-| **PWM** | PWM frequency and dead zone (firmware), switching delay, node capacitance, loop time, loop jitter, loop time with the observer. |
+| **PWM** | PWM frequency and dead zone (firmware), switching delay, node capacitance, extra dead time and edge shift of each leg (half-bridges that do not switch alike), loop time, loop jitter, loop time with the observer. |
 | **Current sense** | Read across the MOSFETs or a shunt, sense resistance, amplifier gain, measured phases (2 or 3), offsets with the driver on, settling time, reading with the MOSFETs off, noise, offset and gain errors of phases A and B (appear after the start-up calibration). |
 
 Each parameter has its unit and a short explanation (Show help, or hover its name).

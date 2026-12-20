@@ -20,7 +20,11 @@ The page runs a real SimpleFOC firmware against a model of the board and the mot
 - **Motor**: three-phase PMSM in the d/q frame: R, Ld, Lq, KV, pole pairs, optional magnetic saturation and 5th /
   7th back-EMF harmonics; wheel inertia, dry and viscous friction, optional cogging and load torque. The firmware
   starts with the motor's true data; changing R, Ld, Lq or KV afterwards simulates wrong motor data.
-- **Power stage**: centre-aligned PWM switched edge by edge in each period, dead time plus switching delay, node
+- **Stepper motor** (NEMA 17 preset, `ext/arduino-foc-sim/sim/model/stepper.cpp`): two coils 90° apart (R, L each),
+  torque constant (= back-EMF constant), detent torque, inertia and friction, on two ideal H-bridges (the duty x bus
+  averaged over the period: no switching, no dead time), inline current sense on both coils with the sense noise only.
+  The firmware is given R, L and the KV that matches the torque constant.
+- **Power stage**: centre-aligned PWM switched edge by edge in each period, dead time plus switching delay (and per leg differences), node
   capacitance, body diodes, R_ds_on.
 - **Bus**: capacitor fed by a lab supply (absorbs nothing: braking raises the bus) or a battery; the firmware reads
   the bus voltage at start-up only.
@@ -41,6 +45,7 @@ The page runs a real SimpleFOC firmware against a model of the board and the mot
 | B-G431B-ESC1 | 12 V, 25 kHz, 3 shunts with op-amps. Dead time measured on a board; loop time, noise and capacitances estimated. Default board. |
 | STM32F103 | 26 V, 16 kHz, current read across the low side MOSFETs on 2 phases. Loop time, noise, current sense gain and offsets, dead time measured on one board. |
 | Hoverboard wheel | 15 pole pair hub motor, fitted on bench measurements. Default motor. |
+| Stepper NEMA 17 (with a load) | 50 pole pairs, 1.4 Ω, 3 mH, datasheet values (17HS19-2004S1) and an estimated load, as `nema17_load` of Arduino-FOC-sim; velocity PI P 0.05, I 1. |
 | Hoverboard wheel (F103 bench, Dec. 2026) | the same type of motor measured without the board (LCR meter, back-EMF on a calibrated scope, coast-downs). |
 
 Each preset's description in the page (Configuration tabs) says which values are measured and which are estimates.

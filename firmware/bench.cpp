@@ -5,9 +5,9 @@ Stream& bench_io = Serial;
 
 // Ld must be given: with 4 arguments only Lq is set, Ld stays NOT_SET (-12345) and tuneCurrentController()
 // then computes PID_current_d.P = -12345 * 2*pi*BW (positive feedback, instant overcurrent in foc_current)
-BLDCMotor motor = BLDCMotor(POLE_PAIRS, PHASE_RESISTANCE, KV_RATING, PHASE_INDUCTANCE, PHASE_INDUCTANCE);
-BLDCDriver6PWM driver = BLDCDriver6PWM(DRIVER_PINS);
-LowsideCurrentSense currentSense = LowsideCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);
+BenchMotor motor = BenchMotor(POLE_PAIRS, PHASE_RESISTANCE, KV_RATING, PHASE_INDUCTANCE, PHASE_INDUCTANCE);
+BenchDriver driver = BenchDriver(DRIVER_PINS);
+BenchCurrentSense currentSense = BenchCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);
 Commander command = Commander(bench_io);
 MXLEMMINGObserverSensor observer = MXLEMMINGObserverSensor(motor);  // after motor: reads its KV and pole pairs
 #ifdef HALL_A_PIN
@@ -458,6 +458,10 @@ static void doSensor(char* cmd) {
 
 
 float friction_ff_a = 0;  // [A] friction feed-forward in velocity mode (XF command)
+// SimpleFOC feed-forward inputs set by hand (virtual bench): XW velocity [rad/s] (motor.feed_forward_velocity, used by
+// the angle cascade), XQ q current [A] and XU q voltage [V] (motor.feed_forward_current.q / feed_forward_voltage.q,
+// added to what the bench computes: friction feed-forward XF, voltage feed-forward XK). 0: off.
+float ff_vel_user = 0, ff_iq_user = 0, ff_uq_user = 0;
 
 // XD<wc>,<wo>,<b0>: linear ADRC velocity control (virtual bench only, board firmware unchanged). Plant seen as
 // dw/dt = b0 iq + f, f the total disturbance (friction, load, model errors). Third order extended state observer
@@ -565,6 +569,9 @@ static const float OFFTRACK_MAX_A = 0.1f;  // [A] limit of the total shift
 #define OFFTRACK_SIGN 1.0f
 #endif
 static void offsetTracking() {
+#ifdef SIM_STEPPER
+  return;  // XA: three phase low side sense only
+#endif
   uint32_t now = micros();
   float dt = (now - offtrack_us) * 1e-6f;
   offtrack_us = now;
@@ -577,9 +584,11 @@ static void offsetTracking() {
     offtrack_s += (2.0f * motor.current_sp * sn - offtrack_s) * k;
     offtrack_c += (2.0f * motor.current_sp * cs - offtrack_c) * k;
   }
+#ifndef SIM_STEPPER
   float cm = (motor.Ua + motor.Ub + motor.Uc) / 3.0f;
   offtrack_ua += (motor.Ua - cm - offtrack_ua) * k;
   offtrack_ub += (motor.Ub - cm - offtrack_ub) * k;
+#endif
   if (offtrack_tau <= 0) return;
   // setpoint ripple = projection on the q axis (-sin, cos) of the stator vector to remove: alpha s, beta c ... signs
   // checked on the virtual bench (test_native/benchfw), mapped to the measured phases a, b (c = -a - b)
@@ -640,6 +649,9 @@ static void replayCalibration(const char* arg) {
   if (arg[0] == '1') {
     bench_io.println(F("XZ1: no ADC self-calibration in this build, offsets only"));
   }
+#ifdef SIM_STEPPER
+  bench_io.println(F("XZ: not in the stepper build (inline current sense)"));
+#else
   const float oa = currentSense.offset_ia, ob = currentSense.offset_ib;
   driver.enable();
   driver.setPwm(driver.voltage_limit / 2, driver.voltage_limit / 2, driver.voltage_limit / 2);
@@ -665,6 +677,7 @@ static void replayCalibration(const char* arg) {
   bench_io.print(F("XZ: offsets recalibrated, measured currents shifted [A]: a "));
   bench_io.print(-(currentSense.offset_ia - oa) * currentSense.gain_a, 4);
   bench_io.print(F(" b ")); bench_io.println(-(currentSense.offset_ib - ob) * currentSense.gain_b, 4);
+#endif
 }
 
 
@@ -707,6 +720,15 @@ static void doSafety(char* cmd) {
     case 'H': if (hasArg(cmd + 1)) heartbeat_on = atoi(cmd + 1) ? 1 : 0; break;
     case 'C': fault = 0; break;
     case 'F': if (hasArg(cmd + 1)) friction_ff_a = (float)atof(cmd + 1); break;  // XF0.3: friction feed-forward [A]
+    case 'W': if (hasArg(cmd + 1)) ff_vel_user = (float)atof(cmd + 1);  // XW2: velocity feed-forward [rad/s]
+      bench_io.print(F("velocity feed-forward [rad/s]: ")); bench_io.println(ff_vel_user, 3);
+      return;
+    case 'Q': if (hasArg(cmd + 1)) ff_iq_user = (float)atof(cmd + 1);  // XQ0.2: q current feed-forward [A]
+      bench_io.print(F("q current feed-forward [A]: ")); bench_io.println(ff_iq_user, 3);
+      return;
+    case 'U': if (hasArg(cmd + 1)) ff_uq_user = (float)atof(cmd + 1);  // XU0.5: q voltage feed-forward [V]
+      bench_io.print(F("q voltage feed-forward [V]: ")); bench_io.println(ff_uq_user, 3);
+      return;
     case 'J':  // XJ0.5: d axis current target [A] in closed loop foc_current, within the current limit (0 when disabled)
       if (hasArg(cmd + 1)) id_target_a = _constrain((float)atof(cmd + 1), -motor.current_limit, motor.current_limit);
       bench_io.print(F("id target [A]: ")); bench_io.println(id_target_a, 3);
@@ -831,7 +853,9 @@ void bench_setup() {
 
   driver.voltage_power_supply = SUPPLY_VOLTAGE;
   driver.pwm_frequency = BENCH_PWM_FREQUENCY;
+#ifndef SIM_STEPPER
   driver.dead_zone = DEAD_ZONE;
+#endif
 #ifdef DRIVER_VOLTAGE_LIMIT_RATIO
   driver.voltage_limit = SUPPLY_VOLTAGE * DRIVER_VOLTAGE_LIMIT_RATIO;
 #endif
@@ -952,14 +976,16 @@ static void bench_step_impl(bool profiled) {
     uint32_t now = micros();
     if (motor.enabled) {
       motor.target += ramp_v * (now - ramp_us) * 1e-6f;
-      motor.feed_forward_velocity = ramp_v;
+      motor.feed_forward_velocity = ramp_v + ff_vel_user;
     } else {
       motor.target = motor.shaft_angle;  // keep in step while disabled: no jump when enabled again
     }
     ramp_us = now;
+  } else {
+    motor.feed_forward_velocity = ff_vel_user;
   }
-  motor.feed_forward_current.q = (motor.controller == MotionControlType::velocity)
-      ? friction_ff_a * _constrain(motor.target / 0.5f, -1.0f, 1.0f) : 0.0f;
+  motor.feed_forward_current.q = ff_iq_user + ((motor.controller == MotionControlType::velocity)
+      ? friction_ff_a * _constrain(motor.target / 0.5f, -1.0f, 1.0f) : 0.0f);
   motor.feed_forward_current.d = (motor.enabled && !isOpenLoop() && motor.torque_controller == TorqueControlType::foc_current)
       ? id_target_a : 0.0f;
   if (ff_mode && motor.torque_controller == TorqueControlType::foc_current && !isOpenLoop()) {
@@ -972,8 +998,11 @@ static void bench_step_impl(bool profiled) {
       ud = -we_l * motor.current.q;
       uq += we_l * motor.current.d;
     }
-    motor.feed_forward_voltage.q = uq;
+    motor.feed_forward_voltage.q = uq + ff_uq_user;
     motor.feed_forward_voltage.d = ud;
+  } else {
+    motor.feed_forward_voltage.q = ff_uq_user;
+    motor.feed_forward_voltage.d = 0;
   }
 #ifdef HALL_A_PIN
   if (glitch_pending) { hall_glitch_set(hall, glitch_state); glitch_left = glitch_loops; glitch_pending = 0; }

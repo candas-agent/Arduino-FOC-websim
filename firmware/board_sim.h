@@ -19,14 +19,26 @@ extern int sim_cs_pin_c, sim_pole_pairs;
 #define SUPPLY_VOLTAGE      sim_supply_voltage   // [V] what the firmware assumes (the real bus is the model's)
 #define BENCH_PWM_FREQUENCY sim_pwm_frequency    // [Hz]
 #define DEAD_ZONE           sim_dead_zone        // fraction of the PWM period
+#ifdef SIM_STEPPER
+// stepper (SIM_STEPPER): two H-bridges, PWM inputs 1A 1B 2A 2B, then the enable pin of each bridge
+#define DRIVER_PINS         PA8, PA9, PA10, PA11,   PB14, PB15
+#define SIM_STEPPER_EN_A    PB14
+#define SIM_STEPPER_EN_B    PB15
+#else
 #define DRIVER_PINS         PA10, PB15,   PA9, PB14,    PA8, PB13
+#endif
 
 // Low side current sense: shunt (or R_ds_on) and amplifier gain, 2 or 3 measured phases (simulation parameters)
 #define CS_SHUNT            sim_cs_shunt
 #define CS_GAIN             sim_cs_gain
+#ifdef SIM_STEPPER
+// stepper: inline shunts in series with coils A and B (amplifier not inverting: CS_GAIN > 0)
+#define CS_PINS             PB1, PB0
+#else
 #define CS_PINS             PB1, PB0, sim_cs_pin_c
 #define CS_CALIBRATE_DRIVER_ENABLED  // offsets measured with the driver enabled (needed for R_ds_on sensing)
 #define CS_CALIBRATE_DRIVER_ON sim_cs_cal_driver  // parameter fw_csdrv (ESC1 shunts: off)
+#endif
 
 // Bus voltage read once at start-up
 #define VBUS_PIN            PA4
