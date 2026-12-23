@@ -168,6 +168,9 @@ async function main() {
       const mv = await q.evaluate(() => document.getElementById('smod').value);
       check(mv === m && r.en && !r.ban && near(r.v, 5, 0.6), `modulation MWT${m} read back, still 5 rad/s (ESC1 shunts)`, `${mv} ${r.v.toFixed(2)}`);
     }
+    // library defect (ae7b3ad): sine and space vector PWM do not switch on the phase a trapezoid left floating, the motor
+    // can then stay without torque at standstill; enabling the driver again switches every phase on
+    await cmd(q, 'ME0'); await q.waitForTimeout(200); await cmd(q, 'ME1'); await q.waitForTimeout(1000);
     await q.selectOption('#smc', '5'); await q.waitForTimeout(400);
     const a0 = parseFloat((await sig(q)).ang), lg = await logText(q);
     const gp = /angle P and D set/.test(lg) && /> MAP[0-9.]+/.test(lg) && /> MAD[0-9.]+/.test(lg);
