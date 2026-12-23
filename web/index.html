@@ -143,7 +143,7 @@ body.off .cv,body.off #vmot,body.off #ssig .sv{opacity:.35}
    panes chosen with the tab bar at the bottom, so a setting and its effect are on the same screen */
 #ptop,#ppanes,#pnav,#pbar,#pmore{display:none}
 body.phone{padding-bottom:12px}#mini{display:none}body.phone #mini:not([hidden]){display:flex;flex-direction:column;gap:6px;margin-top:6px;overflow:hidden}
-#minilog{flex:1 1 auto;min-height:0;overflow:hidden;margin:0;padding:6px 8px;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;background:var(--panel);border:1px solid var(--rule);border-radius:6px;white-space:pre-wrap;word-break:break-word}
+#minilog{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:scroll;overscroll-behavior:contain;margin:0;padding:6px 8px;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;background:var(--panel);border:1px solid var(--rule);border-radius:6px;white-space:pre-wrap;word-break:break-word}
 #minicmd{flex:none;min-height:36px;text-align:left;color:var(--mute);display:flex;justify-content:space-between}body.phone.mini #scon{display:none}body.phone #ppanes{display:none!important}#scon{display:none}body.phone #scon{display:inline-block;width:auto;padding:0 8px}body.phone .nophone{display:none}#sheet .cli{display:grid;gap:10px}#sheet #log{height:28vh}
 body.phone .top{padding:6px 8px 4px;gap:8px;flex-wrap:nowrap;align-items:center}body.phone .top>.row{flex-wrap:nowrap;gap:6px!important}body.phone h1{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.phone .top>.row:first-child{flex:1 1 auto;min-width:0}body.phone .top>.row:last-child{flex:none}
 @media(max-width:370px){body.phone .tgt label>span{display:none}body.phone #pbar #stg{width:3.8em}body.phone #pen{min-width:0}body.phone #pbar .jog button{min-width:34px;padding:4px 6px}}
@@ -176,7 +176,13 @@ body.phone #ssig.pick label{grid-template-columns:auto 16px auto minmax(0,1fr)}b
 body.phone #gctl{display:none}body.phone #gctl.open{display:flex}
 body.phone #vmot .note{display:none}
 body.phone #ppanes{display:block;padding-top:8px}body.phone #ppanes>section{display:grid;gap:10px}
-body.phone #log{height:180px}
+body.phone #log{height:180px;overflow-y:scroll;overscroll-behavior:contain}
+/* phones hide their scrollbars: a drawn one, always visible, the finger can drag it (sbar) */
+.sb{position:relative;display:flex;flex-direction:column;min-height:0}#mini .sb{flex:1 1 auto}.sb>i{display:none}
+body.phone .sb>:is(#log,#minilog){padding-right:26px;scrollbar-width:none}
+body.phone .sb>i{display:block;position:absolute;top:4px;bottom:4px;right:1px;width:24px;touch-action:none}body.phone .sb>i[hidden]{display:none}
+.sb>i::before{content:"";position:absolute;top:0;bottom:0;right:5px;width:6px;border-radius:3px;background:var(--rule)}
+.sb>i>b{position:absolute;right:5px;width:6px;border-radius:3px;background:var(--mute)}
 body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--panel);border-top:1px solid var(--rule);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
 #pnav button{border:0;background:none;min-height:50px;font-size:14px;font-weight:600;color:var(--mute);border-radius:6px}
 #pnav button.on{color:var(--ink);background:var(--bg)}
@@ -191,7 +197,7 @@ body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed
 <div id="load" data-t="load">Loading the firmware…</div>
 <div class="band" id="app" hidden style="padding-top:0">
   <div id="ptop"><div id="pbar"><button id="pen">Enable</button></div></div>
-  <div id="mini" hidden><pre id="minilog" aria-label="Firmware output (last lines)"></pre><button id="minicmd">Command… <span>&gt;_</span></button></div>
+  <div id="mini" hidden><div class="sb"><pre id="minilog" aria-label="Firmware output"></pre><i hidden><b></b></i></div><button id="minicmd">Command… <span>&gt;_</span></button></div>
   <div id="ppanes"><section data-p="ctl"></section><section data-p="cfg"></section><section data-p="con"></section></div>
   <div class="s1">
     <fieldset class="card"><legend data-t="sDro">Lab supply</legend><div class="dro">
@@ -291,7 +297,7 @@ body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed
     </div>
     <div class="col cli">
       <fieldset class="card"><legend data-t="sCli">Command line interface</legend>
-        <pre id="log"></pre>
+        <div class="sb"><pre id="log"></pre><i hidden><b></b></i></div>
         <input id="cmd" autocomplete="off" spellcheck="false" aria-label="Command">
         <div class="row" style="margin-top:8px"><button id="ssend" data-t="sSend">Send</button><button id="sclr" data-t="sClr">Clear</button><button id="slist" data-t="sList">List commands</button></div></fieldset>
       <fieldset class="card"><legend data-t="sCc">Custom commands</legend>
@@ -563,9 +569,9 @@ const num = v => { if (v <= -12344 && v >= -12346) return '–';  // NOT_SET
 const parse = v => parseFloat(String(v).replace(',', '.'));  // a decimal comma is accepted
 
 // ---------------------------------------------------------------- firmware
-// phone: the last lines of the firmware output in the free space under the motor view (read only; a tap opens the
-// console sheet, readable above the keyboard); below ~100 px of free space the ">_" button only
-let miniDirty = true;
+// phone: the last lines of the firmware output in the free space under the motor view (read only; it scrolls, a tap
+// opens the console sheet, readable above the keyboard); below ~100 px of free space the ">_" button only
+let miniDirty = true, miniEnd = true;  // miniEnd false: scrolled up, the text waits until the user is back at the end
 function miniFit() {
   if (!phone) { document.body.classList.remove('mini'); return; }
   $('mini').hidden = false; $('mini').style.height = '0px';
@@ -575,8 +581,26 @@ function miniFit() {
   if (on) { $('mini').style.height = free + 'px'; miniDirty = true; miniShow(); }
 }
 function miniShow() {
-  if (!miniDirty || $('mini').hidden) return; miniDirty = false;
-  const t = $('log').textContent, m = $('minilog'); m.textContent = t.slice(-3000); m.scrollTop = m.scrollHeight;
+  if (!miniDirty || !miniEnd || $('mini').hidden) return; miniDirty = false;
+  const t = $('log').textContent, m = $('minilog'); m.textContent = t; m.scrollTop = m.scrollHeight;
+}
+// phone: scrollbar of the firmware output (thumb = visible part), drawn again after a scroll and on every slow tick
+function sbar(pre) {
+  if (!phone) return;
+  const i = pre.nextElementSibling, b = i.firstChild, v = pre.clientHeight, h = pre.scrollHeight;
+  i.hidden = !v || h <= v + 1; if (i.hidden) return;
+  const H = i.clientHeight, t = Math.max(28, H * v / h);
+  b.style.height = t + 'px'; b.style.top = (H - t) * Math.min(1, pre.scrollTop / (h - v)) + 'px';
+}
+function sbarInit(pre) {
+  const i = pre.nextElementSibling, b = i.firstChild; let grab = null;  // finger position on the thumb
+  const to = y => { pre.scrollTop = (y - grab - i.getBoundingClientRect().top) / (i.clientHeight - b.offsetHeight) * (pre.scrollHeight - pre.clientHeight); };
+  pre.addEventListener('scroll', () => sbar(pre));
+  i.onpointerdown = e => { const q = b.getBoundingClientRect(); grab = e.clientY >= q.top && e.clientY <= q.bottom ? e.clientY - q.top : q.height / 2;
+    i.setPointerCapture(e.pointerId); to(e.clientY); };
+  i.onpointermove = e => { if (grab !== null) to(e.clientY); };
+  i.onpointerup = i.onpointercancel = () => { grab = null; };
+  i.onclick = e => e.stopPropagation();  // a tap on the bar does not open the console
 }
 function logLine(t, cls) { miniDirty = true;
   const L = $('log'), atEnd = L.scrollTop + L.clientHeight >= L.scrollHeight - 8;
@@ -637,7 +661,7 @@ async function boot() {
   const ctl = booted && keepCtl && prm ? [prm[PRM.mt], prm[PRM.mc], prm[PRM.tg]] : null; keepCtl = true;
   M = null; unplugged = false; if (hybrid()) for (const k of ['MWT2', 'MWT3']) if (fwSet.MWT === k) delete fwSet.MWT;  // no trapezoid with HybridStepperMotor (0 V)
   if (first) { $('load').hidden = false; $('app').hidden = true; }
-  n = 0; head = 0; turns = 0; replay = null; ccQ = []; lastThm = null; $('log').textContent = '';
+  n = 0; head = 0; turns = 0; replay = null; ccQ = []; lastThm = null; $('log').textContent = ''; miniEnd = true;
   const m = await (await factory(sensor))();
   defs = {};
   for (const t in MT) for (const p of MT[t]) defs[p.k] = m.ccall('sim_get', 'number', ['string'], [p.k]);  // build defaults, before the start-up
@@ -1165,7 +1189,7 @@ function sync() {
 function draw() {
   const now = performance.now(); slow = now - lastTxt > 125; if (slow) lastTxt = now;
   if (view === 'graph') drawGraph(); else if (view === 'mech') drawMech(); else if (view === 'hb') drawHB(); else drawMotor(); sync();
-  if (slow) miniShow();
+  if (slow) { miniShow(); sbar($('minilog')); sbar($('log')); }
   if (!st || !n || !slow) return;
   const i = n - 1, en = st[11] > 0, f = st[5] | 0;
     sigVals(i);
@@ -1438,7 +1462,7 @@ $('info').onclick = () => $('about').showModal();
 $('rearm').onclick = () => sendAll(['XC', 'ME1']);
 function sendCmdLine() { const c = $('cmd').value.trim(); if (c) { send(c); hist.push(c); hp = hist.length; } $('cmd').value = ''; }
 $('ssend').onclick = sendCmdLine;
-$('sclr').onclick = () => { $('log').textContent = ''; };
+$('sclr').onclick = () => { $('log').textContent = ''; miniEnd = miniDirty = true; };
 $('slist').onclick = () => send('?');
 $('cmd').onkeydown = e => {
   if (e.key === 'Enter') sendCmdLine();
@@ -1620,7 +1644,9 @@ function layout() {
 }
 addEventListener('resize', miniFit);
 if (window.ResizeObserver) new ResizeObserver(miniFit).observe($('ptop'));
-$('mini').onclick = () => { popShow('sheet', $('scon')); $('cmd').focus(); };
+sbarInit($('minilog')); sbarInit($('log'));
+$('minilog').onscroll = () => { const m = $('minilog'); miniEnd = m.scrollTop + m.clientHeight >= m.scrollHeight - 8; };
+$('mini').onclick = () => { miniEnd = miniDirty = true; popShow('sheet', $('scon')); $('cmd').focus(); };
 mq.addEventListener('change', layout);
 $('pnav').onclick = e => { const b = e.target.closest('button'); if (b) showPane(b.dataset.p); };
 $('pmore').onclick = () => { const o = $('gctl').classList.toggle('open'); $('pmore').setAttribute('aria-expanded', o); };
