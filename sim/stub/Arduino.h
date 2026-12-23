@@ -41,7 +41,7 @@ class Print {
   size_t println() { return print("\n"); }
   template <class T> size_t println(T x) { print(x); return println(); }
   size_t println(double x, int d) { print(x, d); return println(); }
-  size_t write(uint8_t c) { return print((char)c); }
+  virtual size_t write(uint8_t c) { return print((char)c); }
 };
 class Stream : public Print {
  public:
@@ -79,6 +79,7 @@ inline int digitalPinToInterrupt(int p) { return p; }
 void attachInterrupt(int irq, void (*isr)(), int mode);  // the plant calls the handler on each hall edge
 inline void noInterrupts() {}
 inline void interrupts() {}
+unsigned long pulseIn(int pin, int state, unsigned long timeout = 1000000);  // magnetic sensor, PWM output (simfw.cpp)
 #define CHANGE 3
 #define RISING 4
 #define FALLING 2

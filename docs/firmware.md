@@ -43,9 +43,9 @@ trapezoid 120°, trapezoid 150°), `MFC<Hz>` current PI auto-tuning (`tuneCurren
 |---|---|
 | `@<s>` | run the firmware for this simulated time |
 | `?` | instead of the list: firmware values, the true motor state, bus voltage and supply current |
-| `set <key>=<value>` | change a model parameter while running (`tl` load torque, `J`, `vbus`, `mag_offset`, …) |
+| `set <key>=<value>` | change a model parameter while running (`tl` load torque, `J`, `vbus`, `mag_offset`, …); magnetic sensor faults: `i2c_lost=<n>`, `pwm_lost=<n>` (next n readings / pulses lost), `i2c_stuck=1` / `0` (bus held low) |
 | `trace <file> <ms>` / `trace off` | CSV of the firmware values and the true currents, speed and angle |
 | `# …`, `quit` | comment, stop |
 
-Model parameters can also be given as `key=value` arguments (`./simfw_magnetic mag_ecc=0.05`); the list and the
+Model parameters can also be given as `key=value` arguments (`./simfw_magnetic mag_ecc=0.05`, `./simfw_magnetic mag_if=1 i2c_hz=400000`: `mag_if` 0 SPI, 1 I2C, 2 analog, 3 PWM); the list and the
 defaults are in `cfg` at the top of `sim/simfw.cpp`.
