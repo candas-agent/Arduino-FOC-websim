@@ -40,7 +40,7 @@ The bench power source. Large figures: the source voltage setting and the curren
 | **Sensor** | Firmware build: Hall (smoothing), Hall (raw), Encoder, SPI magnetic (AS5047), I2C magnetic (AS5600, AS5048B, MT6701), Analog magnetic, PWM magnetic (AS5600), Sensorless (steppers: Encoder and the four magnetic ones). Loads that build and restarts; the control loop, torque mode, target and enable are kept. |
 | **Control loop** | `motor.controller` (`MC`): Torque, Velocity, Angle, Velocity open loop, Angle open loop, Angle (no cascade). Closed loop modes are greyed out without a sensor. Angle (no cascade): the angle P outputs the torque target directly; choosing it with the angle D at 0 first sets P and D for this motor (15 rad/s, damping 0.7, from the model's inertia and KV, shown in the command line), and leaving it puts the gains back. |
 | **Torque** | `motor.torque_controller` (`MT`): Voltage, DC current, FOC current, Estimated current (q voltage = R × target + back-EMF from the firmware R and KV, no current loop). |
-| **Modulation** | `motor.foc_modulation` (`MWT`): Sine PWM, Space vector PWM, Trapezoid 120°, Trapezoid 150° (on a phone: in the Device tab). The trapezoids leave one leg floating: on the boards that read the current across the MOSFETs, that leg reads a wrong current, so the current torque modes fail there (voltage torque or the ESC1 shunts work). The library has no trapezoid for the hybrid stepper: greyed out. |
+| **Modulation** | `motor.foc_modulation` (`MWT`): Sine PWM, Space vector PWM, Trapezoid 120°, Trapezoid 150° (on a phone: in the Device tab). The trapezoids leave one leg floating: on the boards that read the current across the MOSFETs, that leg reads a wrong current, so the current torque modes fail there (voltage torque or the ESC1 shunts work). After a trapezoid, sine and space vector PWM do not switch the floating leg on again (library defect): the motor can stay without torque until it is disabled and enabled. The library has no trapezoid for the hybrid stepper: greyed out. |
 
 ### Target card
 
@@ -186,4 +186,4 @@ is kept in the browser. Built in:
 Under 700 px wide the page becomes one column: the supply, the Board / Motor / Sensor menus (each with a ⚙ that
 opens its tabs), the control loop and torque menus, **Limits**, **PID**, the Enable button with the target and the
 jog buttons, then the motor card (**Motor**, **Graph**, **Vectors**, **PWM** = half-bridges, **⋯** graph controls,
-**Load**, sound). The firmware output is under the motor card; the command line at the bottom opens the console.
+**Load**, sound). The firmware output is under the motor card and scrolls (new lines wait while you read higher up); the command line at the bottom opens the console.

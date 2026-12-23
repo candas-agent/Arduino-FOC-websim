@@ -168,6 +168,9 @@ async function main() {
       const mv = await q.evaluate(() => document.getElementById('smod').value);
       check(mv === m && r.en && !r.ban && near(r.v, 5, 0.6), `modulation MWT${m} read back, still 5 rad/s (ESC1 shunts)`, `${mv} ${r.v.toFixed(2)}`);
     }
+    // library defect (ae7b3ad): sine and space vector PWM do not switch on the phase a trapezoid left floating, the motor
+    // can then stay without torque at standstill; enabling the driver again switches every phase on
+    await cmd(q, 'ME0'); await q.waitForTimeout(200); await cmd(q, 'ME1'); await q.waitForTimeout(1000);
     await q.selectOption('#smc', '5'); await q.waitForTimeout(400);
     const a0 = parseFloat((await sig(q)).ang), lg = await logText(q);
     const gp = /angle P and D set/.test(lg) && /> MAP[0-9.]+/.test(lg) && /> MAD[0-9.]+/.test(lg);
@@ -326,6 +329,12 @@ async function main() {
   const tap = async (sel, what) => { try { await p.tap(sel, {timeout: 5000}); return true; } catch (e) { check(false, `phone: ${what} can be tapped`); return false; } };
   // read-only console in the free space under the motor view; the page fits the screen; a tap opens the console sheet
   const mn = await p.evaluate(() => [document.getElementById('mini').hidden, document.getElementById('minilog').textContent.length, document.documentElement.scrollHeight - innerHeight]);
+  // the output scrolls with a visible bar; new lines do not move it while the user reads higher up
+  const ms = await p.evaluate(async () => { const m = document.getElementById('minilog'), w = t => new Promise(r => setTimeout(r, t));
+    const b = m.nextElementSibling.firstChild.getBoundingClientRect(), bar = b.height >= 28 && b.width >= 6 && b.right <= innerWidth, end = () => m.scrollHeight - m.clientHeight - m.scrollTop < 8, a = end();
+    m.scrollTop = 0; await w(200); logLine('test line 1\n'); await w(600); const up = m.scrollTop === 0 && !m.textContent.includes('test line 1');
+    m.scrollTop = m.scrollHeight; await w(800); return [m.scrollHeight > m.clientHeight, bar, a, up, end() && m.textContent.includes('test line 1')]; });
+  check(ms.every(x => x), 'phone: firmware output scrolls (visible bar), stays in place while scrolled up, follows at the end', ms.join(' '));
   if (await tap('#minicmd', 'bottom console')) { await p.waitForTimeout(300); }
   const mn2 = await p.evaluate(() => [document.getElementById('sheet').hidden, document.activeElement.id]);
   await tap('#sheet .popx', 'console close'); await p.waitForTimeout(200);
