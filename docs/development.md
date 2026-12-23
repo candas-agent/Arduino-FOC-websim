@@ -9,7 +9,7 @@
 | `sim/stub/` | Arduino and SPI headers for the PC |
 | `ext/arduino-foc-sim/` | submodule: the motor and power stage model (`sim/model/`) and the magnetic sensors (`sim/magnetic.h`, `sim/arduino/Wire.h`) |
 | `web/index.html` | the page (one file, no framework); the builds add `web/simfw_<sensor>.js` |
-| `test/page_test.js` | the page in headless Chromium: about 100 pass / fail checks (sensors, boards, views, pop-ups, phone layout) |
+| `test/page_test.js` | the page in headless Chromium: about 105 pass / fail checks (sensors, boards, views, pop-ups, phone layout) |
 | `test/smoke.txt` | native smoke test: calibration, open loop, closed loop, the three safety cuts |
 | `.github/workflows/pages.yml` | builds and tests every push and pull request; publishes `main` and `dev` |
 

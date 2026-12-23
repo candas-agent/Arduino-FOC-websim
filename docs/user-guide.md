@@ -186,4 +186,4 @@ is kept in the browser. Built in:
 Under 700 px wide the page becomes one column: the supply, the Board / Motor / Sensor menus (each with a ⚙ that
 opens its tabs), the control loop and torque menus, **Limits**, **PID**, the Enable button with the target and the
 jog buttons, then the motor card (**Motor**, **Graph**, **Vectors**, **PWM** = half-bridges, **⋯** graph controls,
-**Load**, sound). The firmware output is under the motor card; the command line at the bottom opens the console.
+**Load**, sound). The firmware output is under the motor card and scrolls (new lines wait while you read higher up); the command line at the bottom opens the console.
