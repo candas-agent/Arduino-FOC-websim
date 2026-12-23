@@ -29,7 +29,7 @@
 #include "stepper.h"
 // Stepper build (SIM_STEPPER): the two phase stepper model of Arduino-FOC-sim (sim/model/stepper.cpp: two coils on
 // two ideal H-bridges, no switching, no dead time) behind the names of the three phase Plant that the rest of this
-// file and the page use: "phases" A, B, C are coil A, coil B and 0; th is the electrical angle; the bus is ideal
+// file and the page use: "phases" A, B, C are coil A, coil B and 0 (SIM_HYBRID: the return leg); th is the electrical angle; the bus is ideal
 // (vb = vbus, the supply current is the power the bridges take divided by vbus).
 class SimPlant {
  public:
@@ -57,7 +57,14 @@ class SimPlant {
     isup = s.enabled() ? (s.duty(0) * a + s.duty(1) * b) : 0;  // [A] from the bus: duty x coil current per bridge
   }
   double mechAngle() const { return s.mechAngle(); }
-  void phaseCurrents(double& a, double& b, double& c) const { s.coilCurrents(a, b); c = 0; }
+  void phaseCurrents(double& a, double& b, double& c) const {
+    s.coilCurrents(a, b);
+#ifdef SIM_HYBRID
+    c = -(a + b);  // three phase driver: leg C carries both coil currents back
+#else
+    c = 0;
+#endif
+  }
   int hallCode() const { return 0; }
   int encA() const { return s.encA(); }
   int encB() const { return s.encB(); }
@@ -67,6 +74,7 @@ typedef Plant SimPlant;
 #endif
 #include "bench.h"
 #include <SPI.h>
+#include <Wire.h>
 #include "drivers/hardware_api.h"
 #include "current_sense/hardware_api.h"
 void bench_sim_add_turns(long n);  // bench.cpp (BENCH_SIMULATOR, hall builds)
@@ -171,7 +179,16 @@ static Cfg cfg = {
     // firmware assumes, PWM frequency, dead zone (fraction of the period), sense resistor, amplifier gain
     // (inverting), measured phases (2 or 3), encoder lines
     {"fw_vsup", 26}, {"pwm", 16000}, {"dz", 0.01335}, {"shunt", 0.008}, {"csgain", 2.5}, {"csn", 2}, {"ppr", 1024},
-    // magnetic sensor (AS5047): where its zero is on the rotor [turns], once-per-turn error of an off-centre magnet
+    // magnetic sensor (sim/magnetic.h of Arduino-FOC-sim), interface of the magnetic builds: 0 SPI (AS5047), 1 I2C,
+    // 2 analog output, 3 PWM output. I2C: chip 1 AS5600, 2 AS5048B, 3 MT6701, bus clock [Hz]. Analog: ADC bits, noise of
+    // one reading [counts sd], time of one analogRead() [us]. PWM (AS5600): nominal frequency, the one the library is
+    // given [Hz], error of the chip's clock [-] (exactly nominal: a library defect, 0.1 rad/s off), read by interrupt (1)
+    // or by pulseIn() (0). The time of a reading adds to the loop time (loop_us).
+    {"mag_if", 0}, {"i2c_chip", 1}, {"i2c_hz", 100000}, {"an_bits", 10}, {"an_noise", 0}, {"an_us", 20},
+    {"mag_pwm_hz", 920}, {"mag_pwm_err", -0.0005}, {"mag_pwm_irq", 1}, {"sensor_rev", 0},
+    // eddy currents (plant.h): fraction of Ld / Lq that vanishes at high frequency, corner frequency [Hz]
+    {"ed", 0}, {"eq", 0}, {"fe", 3000},
+    // magnetic sensor: where its zero is on the rotor [turns], once-per-turn error of an off-centre magnet
     // [rad el. of the shaft angle] and its phase [rad]
     {"mag_offset", 0.1}, {"mag_ecc", 0}, {"mag_ecc_ph", 0},
     // board header constants: ALIGN_VOLTAGE [V], CURRENT_BANDWIDTH [Hz] (GD32F130 1.5 / 100, F103 0.8 / 100, ESC1 0.5 / 300)
@@ -197,32 +214,66 @@ float sim_align_voltage = 1.5f, sim_current_bandwidth = 100.0f;
 bool sim_cs_cal_driver = true;
 long sim_pwm_frequency = 16000;
 int sim_cs_pin_c = _NC;
+int sim_mag_if = 0, sim_i2c_chip = 1, sim_an_min = 14, sim_an_max = 1020, sim_mag_pwm_hz = 920;
+long sim_i2c_hz = 100000;
+bool sim_mag_pwm_irq = true;
 extern BenchCurrentSense currentSense;
 #ifdef ENCODER_A_PIN
 extern Encoder encoder;
 #endif
 double simNow() { return g_plant ? g_plant->time() : 0; }
 
-// ---------------------------------------------------------------- magnetic angle sensor on SPI
-// AS5047 / AS5147 (14 bits), the model of Arduino-FOC-sim (sim/hal.cpp): a read command for ANGLECOM (address
-// 0x3FFF, read bit 14) latches the angle; the value comes out in the NEXT 16 bit frame, bits 13..0, bit 15 = even
-// parity, bit 14 = error flag (0). The angle is the true mechanical angle of the model plus mag_offset [turns]
-// (+ mag_ecc: once-per-turn error of an off-centre magnet). Other registers read 0.
+// ---------------------------------------------------------------- magnetic angle sensors
+// The model of Arduino-FOC-sim (sim/magnetic.h, shared with it): AS5047 on SPI, AS5600 / AS5048B / MT6701 on I2C, analog
+// and PWM outputs. It reads its parameters with C() and P() (cfg above; pins: magneticPins()) and the true mechanical
+// angle through g_m, and lets time pass with advance().
+struct MagModel {
+  double time() const { return g_plant->time(); }
+  double angle() const { return g_plant->mechAngle(); }
+};
+static MagModel g_mag_model;
+static MagModel* g_m = nullptr;  // set with the motor model
+static double C(const char* k, double d) { auto it = cfg.find(k); return it == cfg.end() ? d : it->second; }
+static int P(const char* k) { return (int)C(k, -1000); }  // pin number, -1000: not wired
+static std::map<int, void (*)()> g_isr;
+static std::map<int, int> g_out;
+static bool g_in_isr = false;
+static void advance(double s);
 SPIClass SPI;
-static uint16_t g_spi_out = 0;
-static uint16_t evenParity(uint16_t v) { int n = 0; for (int i = 0; i < 15; i++) n += v >> i & 1; return (uint16_t)(n & 1); }
-uint16_t sim_spi_transfer16(uint16_t cmd) {
-  const uint16_t out = g_spi_out;
-  g_spi_out = 0;
-  if (g_plant && (cmd & 0x3FFF) == 0x3FFF && (cmd & 0x4000)) {
-    const double th = g_plant->mechAngle();
-    const double turns = (th + cfg["mag_ecc"] * std::sin(th + cfg["mag_ecc_ph"])) / (2 * M_PI) + cfg["mag_offset"];
-    const long cpr = 1L << 14;
-    const long c = ((long)std::floor(turns * cpr) % cpr + cpr) % cpr;
-    const uint16_t v = (uint16_t)c;
-    g_spi_out = (uint16_t)(v | evenParity(v) << 15);
+TwoWire Wire;
+#include "magnetic.h"
+static void pinEdge(int pin) {  // interrupt at the edge time
+  auto it = g_isr.find(pin);
+  g_in_isr = true;
+  if (it != g_isr.end() && it->second) it->second();
+  g_in_isr = false;
+}
+// every simulated second goes through here: the model runs on, stopped at each edge of the sensor's PWM output
+static void advance(double s) {
+  if (!g_plant) return;
+  const double end = g_plant->time() + s;
+  while (magNext() < end) {
+    const double left = magNext() - g_plant->time();
+    if (left > 0) g_plant->advance(left);
+    while (g_plant->time() >= magNext() - 1e-12) magEvent();
+    s = end - g_plant->time();
   }
-  return out;
+  if (s > 0) g_plant->advance(s);
+}
+// interface chosen at the start-up (mag_if): only its pin is wired; the firmware side of it
+static void magneticSetup() {
+  sim_mag_if = (int)cfg["mag_if"];
+#ifdef MAGNETIC_ANALOG_PIN
+  if (sim_mag_if == 2) cfg["pin_mag_analog"] = MAGNETIC_ANALOG_PIN;
+  if (sim_mag_if == 3) cfg["pin_mag_pwm"] = MAGNETIC_PWM_PIN;
+#endif
+  sim_i2c_chip = (int)cfg["i2c_chip"]; sim_i2c_hz = (long)cfg["i2c_hz"];
+  // output from 14 to 1020 counts of a 10 bit ADC (the values of the library examples), the same voltages on 12 bits
+  const int k = 1 << std::max(0, (int)cfg["an_bits"] - 10);
+  sim_an_min = 14 * k; sim_an_max = 1020 * k;
+  cfg["an_lo"] = sim_an_min; cfg["an_hi"] = sim_an_max;
+  sim_mag_pwm_hz = (int)cfg["mag_pwm_hz"]; sim_mag_pwm_irq = cfg["mag_pwm_irq"] != 0;
+  cfg["mp_freq"] = cfg["mag_pwm_hz"] * (1 + cfg["mag_pwm_err"]);
 }
 
 // ---------------------------------------------------------------- Arduino core
@@ -253,10 +304,10 @@ Stream& Serial = serial_;
 // hall interrupts can fire between two reads of the clock of the same loop, as on the MCU (where loopFOC takes
 // hundreds of us); step() then advances what is left of the loop time. 0: the whole loop runs at one instant.
 static double g_us_call = 0, g_loop_used = 0;
-static bool g_in_loop = false, g_in_isr = false;
+static bool g_in_loop = false;
 unsigned long micros() {
   if (!g_plant) return 0;
-  if (g_in_loop && !g_in_isr && g_us_call > 0) { g_plant->advance(g_us_call * 1e-6); g_loop_used += g_us_call; }
+  if (g_in_loop && !g_in_isr && g_us_call > 0) { advance(g_us_call * 1e-6); g_loop_used += g_us_call; }
   // us0: clock at model time 0, to cross the MCU clock wraps quickly (us0=2147000000: 2^31 us after 8 min,
   // 4294000000: 2^32 after 16 min); the clock is 32 bits as on the MCU (unsigned long is 32 bits in ARCH=-m32 builds)
   static double& us0 = cfg["us0"];
@@ -267,7 +318,7 @@ unsigned long millis() { return micros() / 1000; }
 static void blockingAdvance(double s);  // page: the time a blocking command waits is recorded too (sim_run)
 #define SIM_ADVANCE(s) blockingAdvance(s)
 #else
-#define SIM_ADVANCE(s) g_plant->advance(s)
+#define SIM_ADVANCE(s) advance(s)
 #endif
 void delay(unsigned long ms) { if (g_plant) SIM_ADVANCE(ms * 1e-3); }
 void delayMicroseconds(unsigned int us) { if (g_plant) SIM_ADVANCE(us * 1e-6); }
@@ -280,7 +331,8 @@ static void stepperEnable();
 void digitalWrite(int pin, int v) {
 #ifdef SIM_STEPPER
   if (pin == SIM_STEPPER_EN_A || pin == SIM_STEPPER_EN_B) {
-    g_coil_en[pin == SIM_STEPPER_EN_B] = v != 0;
+    if (pin == SIM_STEPPER_EN_A) g_coil_en[0] = v != 0;
+    if (pin == SIM_STEPPER_EN_B) g_coil_en[1] = v != 0;  // hybrid: the same pin
     stepperEnable();
   }
 #endif
@@ -307,8 +359,12 @@ int digitalRead(int pin) {
   if (pin == ENCODER_A_PIN) return g_plant->encA();
   if (pin == ENCODER_B_PIN) return g_plant->encB();
 #endif
-  (void)pin;
-  return 0;
+  int line;
+  if (i2cPin(pin, line)) return line;
+  return pin == P("pin_mag_pwm") && g_mp.level;
+}
+unsigned long pulseIn(int pin, int state, unsigned long timeout) {
+  return g_m && pin == P("pin_mag_pwm") ? magPulseIn(state, timeout) : 0;
 }
 static std::mt19937 adc_rng(1);
 int analogRead(int pin) {  // 10 bit as the Arduino default
@@ -318,18 +374,13 @@ int analogRead(int pin) {  // 10 bit as the Arduino default
     return std::max(0, std::min(1023, (int)std::lround(v)));
   }
 #endif
-  (void)pin;
-  return 0;
+  return g_m && pin == P("pin_mag_analog") ? magAnalog() : 0;
 }
-static std::map<int, void (*)()> g_isr;
 void attachInterrupt(int irq, void (*isr)(), int) { g_isr[irq] = isr; }
-static void hallEdge(int k) {  // interrupt at the edge time
+static void hallEdge(int k) {
 #ifdef HALL_A_PIN
   const int pins[3] = {SIM_HALL_PIN_A, SIM_HALL_PIN_B, HALL_C_PIN};
-  auto it = g_isr.find(pins[k]);
-  g_in_isr = true;
-  if (it != g_isr.end() && it->second) it->second();
-  g_in_isr = false;
+  pinEdge(pins[k]);
 #endif
   (void)k;
 }
@@ -365,9 +416,12 @@ void _writeDutyCycle6PWM(float dc_a, float dc_b, float dc_c, PhaseState* ps, voi
   float dc[3];
   dc[sim_ph[0]] = dc_a; dc[sim_ph[1]] = dc_b; dc[sim_ph[2]] = dc_c;
   g_plant->setDuty(dc[0], dc[1], dc[2]);
-  int m = 0;
-  for (int x = 0; x < 3; x++) if (ps[x] != PhaseState::PHASE_OFF) m |= 1 << sim_ph[x];  // HI / LO only: treated as ON
-  g_plant->setPhaseEnable(m);
+  int hi = 0, lo = 0;  // MOSFETs that switch: both, one side only, or none
+  for (int x = 0; x < 3; x++) {
+    if (ps[x] == PhaseState::PHASE_ON || ps[x] == PhaseState::PHASE_HI) hi |= 1 << sim_ph[x];
+    if (ps[x] == PhaseState::PHASE_ON || ps[x] == PhaseState::PHASE_LO) lo |= 1 << sim_ph[x];
+  }
+  g_plant->setGates(hi, lo);
 }
 struct SimAdc { int pinA, pinB, pinC; long nconv0; };
 static SimAdc g_adc;
@@ -412,6 +466,19 @@ float _readADCVoltageLowSide(const int pin, const void*) {
 struct SimPwm { long freq; };
 static SimPwm g_pwm;
 static void stepperEnable() { if (g_plant) g_plant->s.setCoilEnable((g_coil_en[0] ? 1 : 0) | (g_coil_en[1] ? 2 : 0)); }
+#ifdef SIM_HYBRID
+// BLDCDriver3PWM: coil A between legs A and C, coil B between legs B and C (HybridStepperMotor)
+void* _configure3PWM(long pwm_frequency, const int, const int, const int) {
+  if (!pwm_frequency || pwm_frequency == NOT_SET) pwm_frequency = BENCH_PWM_FREQUENCY;
+  g_pwm = {pwm_frequency};
+  g_plant->s.configure((double)pwm_frequency);
+  return &g_pwm;
+}
+void _writeDutyCycle3PWM(float a, float b, float c, void*) {
+  g_plant->s.setCoils(a - c, b - c);
+  stepperEnable();
+}
+#else
 void* _configure4PWM(long pwm_frequency, const int, const int, const int, const int) {
   if (!pwm_frequency || pwm_frequency == NOT_SET) pwm_frequency = BENCH_PWM_FREQUENCY;
   g_pwm = {pwm_frequency};
@@ -422,19 +489,20 @@ void _writeDutyCycle4PWM(float a1, float b1, float a2, float b2, void*) {
   g_plant->s.setCoils(b1 - a1, b2 - a2);
   stepperEnable();
 }
-// inline current sense on both coils: mid-scale + current x shunt x gain (not inverting), the sense noise of the
+#endif
+// inline current sense on both coils (hybrid: on the legs, 2 or 3 of them): mid-scale + current x shunt x gain (not inverting), the sense noise of the
 // board profile (noise [A] rms), quantised on 12 bits
-struct SimAdc { int pinA, pinB; };
+struct SimAdc { int pinA, pinB, pinC; };
 static SimAdc g_adc;
-void* _configureADCInline(const void*, const int pinA, const int pinB, const int) {
-  g_adc = {pinA, pinB};
+void* _configureADCInline(const void*, const int pinA, const int pinB, const int pinC) {
+  g_adc = {pinA, pinB, pinC};
   return &g_adc;
 }
 static std::mt19937 cs_rng(3);
 float _readADCVoltageInline(const int pin, const void*) {
   double a, b, c;
   g_plant->phaseCurrents(a, b, c);
-  double i = pin == g_adc.pinA ? a : pin == g_adc.pinB ? b : 0;
+  double i = pin == g_adc.pinA ? a : pin == g_adc.pinB ? b : pin == g_adc.pinC && _isset(pin) ? c : 0;
   if (cfg["noise"] > 0) i += std::normal_distribution<double>(0, cfg["noise"])(cs_rng);
   double v = cfg["adc_mid"] + i * (double)CS_SHUNT * (double)CS_GAIN;
   double q = 3.3 / std::pow(2.0, cfg["adc_bits"]);
@@ -470,7 +538,7 @@ static void step() {
     us *= 1 + cfg["loop_jit"] * std::uniform_real_distribution<double>(-1, 1)(jit_rng);
   }
   us -= g_loop_used;                            // time already spent inside the loop (us_call)
-  if (us > 0) g_plant->advance(us * 1e-6);
+  if (us > 0) advance(us * 1e-6);
 #ifndef SIM_STEPPER
   if (g_vscope) g_vscope->record(*g_plant);
 #endif
@@ -506,10 +574,15 @@ static double* plantParam(const std::string& k) {
   return it == m.end() ? nullptr : it->second;
 }
 static const char* const STEPPER_CFG[] = {"loop_us", "loop_jit", "us_call", "us0", "pp", "noise", "seed", "th0",
-    "tload", "fw_vsup", "pwm", "shunt", "csgain", "ppr", "mag_offset", "mag_ecc", "mag_ecc_ph", "fw_align", "fw_cbw",
+    "tload", "fw_vsup", "pwm", "shunt",
+#ifdef SIM_HYBRID
+    "csn",
+#endif
+    "mag_if", "i2c_chip", "i2c_hz", "an_bits", "an_noise", "an_us", "mag_pwm_hz", "mag_pwm_err", "mag_pwm_irq", "sensor_rev", "csgain", "ppr", "mag_offset", "mag_ecc", "mag_ecc_ph", "fw_align", "fw_cbw",
     "fw_R", "adc_mid", "adc_bits", "stamp", "echo", "serve", "speed", "R", "L", "kt", "det", "vbus", "J", "B", "tc", "tl"};
 static bool stepperKey(const std::string& k) { for (const char* x : STEPPER_CFG) if (k == x) return true; return false; }
 static bool setPlant(const std::string& k, double v) {
+  if (sim_magnetic_fault(k.c_str(), v)) return true;  // i2c_lost, i2c_stuck, pwm_lost, pwm_late (magnetic.h)
   if (double* p = plantParam(k)) {
     *p = v;
     if (cfg.count(k)) cfg[k] = v;
@@ -533,7 +606,9 @@ static void startFirmware() {
   sim_supply_voltage = (float)cfg["fw_vsup"]; sim_pwm_frequency = (long)cfg["pwm"];
   sim_cs_shunt = (float)cfg["shunt"]; sim_cs_gain = (float)cfg["csgain"];  // inline amplifier, not inverting
   sim_encoder_ppr = (float)cfg["ppr"];
+  magneticSetup();
   sim_align_voltage = (float)cfg["fw_align"]; sim_current_bandwidth = (float)cfg["fw_cbw"];
+  sim_cs_pin_c = cfg["csn"] >= 3 ? PA5 : _NC;  // hybrid only
   currentSense = InlineCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);  // constructed before these values were known
   motor.phase_resistance = (float)(cfg["fw_R"] > 0 ? cfg["fw_R"] : cfg["R"]);
   motor.axis_inductance = {(float)cfg["L"], (float)cfg["L"]};
@@ -547,6 +622,7 @@ static void startFirmware() {
   sp.ppr = ENCODER_PPR;
 #endif
   g_plant = new SimPlant(sp);
+  g_m = &g_mag_model;
   g_plant->s.onEnc = encEdge;
   SimSerial::stamp = cfg["stamp"] != 0;
   setup();
@@ -561,12 +637,14 @@ static double* plantParam(const std::string& k) {
       {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
       {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hda", &P.hda}, {"hdb", &P.hdb}, {"hdc", &P.hdc}, {"hhyst", &P.hhyst}, {"hjit", &P.hjit}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
       {"isink", &P.isink}, {"isrc", &P.isrc}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"h5", &P.h5}, {"h7", &P.h7},
+      {"ed", &P.ed}, {"eq", &P.eq}, {"fe", &P.fe},
       {"tset", &P.tset}, {"adc_sp", &P.adc_sp}, {"adc_tsamp", &P.adc_tsamp}, {"adc_tconv", &P.adc_tconv},
       {"adc_tau", &P.adc_tau}, {"adc_ring", &P.adc_ring}, {"adc_ring_t", &P.adc_ring_t}, {"adc_rail", &P.adc_rail}};
   auto it = m.find(k);
   return it == m.end() ? nullptr : it->second;
 }
 static bool setPlant(const std::string& k, double v) {
+  if (sim_magnetic_fault(k.c_str(), v)) return true;  // i2c_lost, i2c_stuck, pwm_lost, pwm_late (magnetic.h)
   if (double* p = plantParam(k)) {
     *p = v;
     if (k == "tsw") g_plant->retime();
@@ -592,7 +670,7 @@ static void startFirmware() {
   pp.R = cfg["R"]; pp.Ld = cfg["Ld"]; pp.Lq = cfg["Lq"]; pp.kv = cfg["kv"]; pp.rds = cfg["rds"]; pp.tsw = cfg["tsw"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
   pp.cbus = cfg["cbus"]; pp.rsup = cfg["rsup"]; pp.isink = cfg["isink"]; pp.isrc = cfg["isrc"];
   pp.dta = cfg["dta"]; pp.dtb = cfg["dtb"]; pp.dtc = cfg["dtc"]; pp.dsa = cfg["dsa"]; pp.dsb = cfg["dsb"]; pp.dsc = cfg["dsc"];
-  pp.lsat = cfg["lsat"]; pp.isat = cfg["isat"]; pp.h5 = cfg["h5"]; pp.h7 = cfg["h7"]; pp.tset = cfg["tset"];
+  pp.lsat = cfg["lsat"]; pp.isat = cfg["isat"]; pp.h5 = cfg["h5"]; pp.h7 = cfg["h7"]; pp.ed = cfg["ed"]; pp.eq = cfg["eq"]; pp.fe = cfg["fe"]; pp.tset = cfg["tset"];
   pp.adc_sp = cfg["adc_sp"]; pp.adc_tsamp = cfg["adc_tsamp"]; pp.adc_tconv = cfg["adc_tconv"]; pp.adc_tau = cfg["adc_tau"];
   pp.adc_ring = cfg["adc_ring"]; pp.adc_ring_t = cfg["adc_ring_t"];
   pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"]; pp.ts = cfg["ts"]; pp.vs = cfg["vs"];
@@ -605,6 +683,7 @@ static void startFirmware() {
   sim_cs_shunt = (float)(cfg["rds_sense"] > 0 ? cfg["rds"] : cfg["shunt"]);  // across the MOSFETs: their R_ds_on
   sim_cs_gain = -(float)cfg["csgain"]; sim_cs_pin_c = cfg["csn"] >= 3 ? PA5 : _NC;
   sim_encoder_ppr = (float)cfg["ppr"];
+  magneticSetup();
   sim_align_voltage = (float)cfg["fw_align"]; sim_current_bandwidth = (float)cfg["fw_cbw"];
   sim_cs_cal_driver = cfg["fw_csdrv"] != 0;
   currentSense = LowsideCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);  // constructed before these values were known
@@ -625,6 +704,7 @@ static void startFirmware() {
   { const int cs[3] = {CS_PINS}; pp.adc3 = _isset(cs[2]); }  // 3 measured phases (shunt boards)
   pp.adc_rail = cfg["adc_rail"] != 0 ? cfg["adc_rail"] : cfg["adc_mid"] / std::fabs((double)SIM_CS_SHUNT_ADC * (double)CS_GAIN);
   g_plant = new Plant(pp);
+  g_m = &g_mag_model;
   g_plant->onHall = hallEdge;
   g_plant->onEnc = encEdge;
   SimSerial::stamp = cfg["stamp"] != 0;
@@ -892,11 +972,11 @@ static void pushSample(double t0, double q0, double e0, double s0) {
 // a command that blocks the firmware (delay() in SA / initFOC, DC, XM...): the model runs on, one sample per loop
 // time, so that the page shows the motor move (it replays the samples in real time)
 static void blockingAdvance(double s) {
-  if (!g_rec) { g_plant->advance(s); return; }
+  if (!g_rec) { advance(s); return; }
   const double h = cfg["loop_us"] * 1e-6;
   while (s > 1e-12) {
     const double d = std::min(s, h), t0 = g_plant->time(), q0 = g_plant->iq_acc, e0 = g_plant->i2_acc, s0 = g_plant->isup_acc;
-    g_plant->advance(d); s -= d;
+    advance(d); s -= d;
     if (d >= 0.5 * h) pushSample(t0, q0, e0, s0);
   }
 }

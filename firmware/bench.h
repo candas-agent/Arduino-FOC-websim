@@ -16,8 +16,14 @@
 #endif
 
 // SIM_STEPPER (virtual bench): a two phase stepper motor on two H-bridges (StepperDriver4PWM) with inline current
-// sense on both coils, instead of the three phase motor on the 6PWM inverter with low side current sense
-#ifdef SIM_STEPPER
+// sense on both coils, instead of the three phase motor on the 6PWM inverter with low side current sense.
+// SIM_HYBRID (with SIM_STEPPER): the same stepper motor on a three phase driver (HybridStepperMotor, BLDCDriver3PWM):
+// coil A between legs A and C, coil B between legs B and C, inline current sense on the legs
+#if defined(SIM_HYBRID)
+typedef HybridStepperMotor BenchMotor;
+typedef BLDCDriver3PWM BenchDriver;
+typedef InlineCurrentSense BenchCurrentSense;
+#elif defined(SIM_STEPPER)
 typedef StepperMotor BenchMotor;
 typedef StepperDriver4PWM BenchDriver;
 typedef InlineCurrentSense BenchCurrentSense;
