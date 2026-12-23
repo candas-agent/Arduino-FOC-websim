@@ -66,7 +66,7 @@ async function main() {
   let p, r;
 
   // 1. every sensor starts, page safety cuts off at the start-up, closed loop velocity reaches the target
-  for (const s of ['hall', 'hallraw', 'encoder', 'magnetic', 'sensorless', 'hall&board=f103', 'hall&board=esc1', 'encoder&board=esc1', 'sensorless&board=esc1']) {
+  for (const s of ['hall', 'hallraw', 'encoder', 'magnetic', 'magi2c', 'maganalog', 'magpwm', 'sensorless', 'hall&board=f103', 'hall&board=esc1', 'encoder&board=esc1', 'sensorless&board=esc1']) {
     p = await open(s);
     check(/Ready/.test(await logText(p)), `${s}: firmware started`);
     if (s === 'encoder') check(!(await p.$('#ssig input[data-s="hall"]')), 'encoder: no Halls signal in the graph list');
@@ -186,12 +186,13 @@ async function main() {
 
   // 2c. stepper motor (own builds: StepperMotor, 4PWM, inline current sense): a hall link falls back to the encoder,
   // closed loop velocity on the encoder and on the magnetic sensor, no half-bridge view, inverter tabs hidden
-  for (const h of ['hall&motor=nema17', 'magnetic&motor=nema17']) {
+  // (nema17h: the same motor on a three phase driver, HybridStepperMotor)
+  for (const h of ['hall&motor=nema17', 'magnetic&motor=nema17', 'hall&motor=nema17h', 'magi2c&motor=nema17h']) {
     const q = await open(h);
     const st = await q.evaluate(() => [document.getElementById('ssens').value, document.querySelector('#views [data-v=hb]').hidden,
       document.querySelector('#ssens option[value=hall]').disabled].join(','));
     const lg = await logText(q);
-    check(/Ready/.test(lg) && /PP check: OK/.test(lg) && st === (h[0] === 'h' ? 'encoder' : 'magnetic') + ',true,true', `${h}: stepper build started and aligned, halls greyed out, no half-bridge view`, st);
+    check(/Ready/.test(lg) && /PP check: OK/.test(lg) && st === (h[0] === 'h' ? 'encoder' : h.split('&')[0]) + ',true,true', `${h}: stepper build started and aligned, halls greyed out, no half-bridge view`, st);
     await cmd(q, 'MC1'); await cmd(q, 'M5'); r = await vel(q, 2500);
     check(r.en && !r.ban && near(r.v, 5, 0.5), `${h}: stepper velocity 5 rad/s`, r.v.toFixed(2));
     if (h[0] === 'h') {
@@ -204,6 +205,38 @@ async function main() {
     }
     await q.context().close();
   }
+
+  // 2d. hybrid: no trapezoid offered, one kept from another motor is dropped, two or three measured phases; angle
+  // without cascade gets finite gains (torque constant of the stepper)
+  { const q = await open('encoder&motor=wheel');
+    await cmd(q, 'MWT2'); await q.selectOption('#smotor', 'nema17h'); await q.waitForTimeout(5000);
+    const o = await q.evaluate(() => [...document.getElementById('smod').options].map(x => +x.disabled).join(''));
+    await cmd(q, 'MC1'); await cmd(q, 'M5'); r = await vel(q, 2500);
+    const mv = await q.evaluate(() => document.getElementById('smod').value);
+    check(o === '0011' && mv === '1' && r.en && near(r.v, 5, 0.5), 'hybrid: trapezoids greyed out, MWT2 of the hub motor not kept, 5 rad/s', `${o} MWT${mv} ${r.v.toFixed(2)}`);
+    await q.click('#ctabs button[data-c="cs"]'); await q.fill('#m_csn', '2'); await q.waitForTimeout(5000); r = await vel(q, 2500);
+    check(/csn=2/.test(q.url()) && r.en && near(r.v, 5, 0.5), 'hybrid: 2 measured phases, 5 rad/s', r.v.toFixed(2));
+    await q.selectOption('#smc', '5'); await q.waitForTimeout(500);
+    check(/> MAP[0-9.]+/.test(await logText(q)) && !/NaN/.test(await logText(q)), 'stepper: Angle (no cascade) gains are numbers');
+    await q.context().close(); }
+
+  // 2e. magnetic interfaces: the time of a reading lengthens the loop (I2C clock), the settings of each interface only,
+  // a menu setting restarts and goes in the link, the faults (unplugged: the true speed collapses; plugged back: runs)
+  { const q = await open('magi2c'), khz = () => q.evaluate(() => { const m = /loop ([0-9.]+) (k?)Hz/.exec(document.getElementById('stat').textContent); return m[1] * (m[2] ? 1 : 1e-3); });
+    const ids = () => q.evaluate(() => [...document.querySelectorAll('#model [id^=m_]')].map(x => x.id.slice(2)).join(','));
+    await q.click('#ctabs button[data-c="sensor"]'); await q.waitForTimeout(1500);
+    const i1 = await ids(), k1 = await khz();
+    await q.selectOption('#m_i2c_hz', '1000'); await q.waitForTimeout(5000); const k2 = await khz();
+    check(i1 === 'i2c_chip,i2c_hz,sensor_rev,mag_offset,mag_ecc', 'I2C: its own settings in the Sensor tab', i1);
+    check(near(k1, 1.85, 0.15) && near(k2, 9.2, 0.8) && /i2c_hz=1e\+?0?6|i2c_hz=1000000/.test(q.url()), 'I2C: loop ~1.9 kHz at 100 kHz, ~9 kHz at 1 MHz, in the link', `${k1} ${k2} ${q.url().split('#')[1]}`);
+    await cmd(q, 'MC1'); await cmd(q, 'M5'); await q.waitForTimeout(1000); const v0 = (await vel(q, 1500)).v;
+    await q.click('#model button[data-fault="plug"]'); await q.waitForTimeout(1500); const v1 = (await vel(q, 1000)).v;
+    await q.click('#model button[data-fault="plug"]'); await q.waitForTimeout(3000); const v2 = (await vel(q, 1500)).v;
+    check(near(v0, 5, 0.5) && Math.abs(v1) < 1 && near(v2, 5, 0.5), 'I2C unplugged: the motor stops; plugged back: 5 rad/s again', [v0, v1, v2].map(x => x.toFixed(2)).join(' '));
+    await q.selectOption('#ssens', 'maganalog'); await q.waitForTimeout(4000); const i2 = await ids();
+    await q.selectOption('#ssens', 'magpwm'); await q.waitForTimeout(4000); const i3 = await ids();
+    check(i2 === 'an_bits,an_noise,an_us,sensor_rev,mag_offset,mag_ecc' && i3 === 'mag_pwm_hz,mag_pwm_err,mag_pwm_irq,sensor_rev,mag_offset,mag_ecc', 'analog and PWM: their own settings', `${i2} | ${i3}`);
+    await q.context().close(); }
 
   // 3. a sensor change keeps the control (loop, torque mode, target, enable); a restart keeps firmware settings
   await cmd(p, 'MLU8'); await cmd(p, 'XS30'); await cmd(p, 'M9'); await p.waitForTimeout(1000);
@@ -323,6 +356,13 @@ async function main() {
     const r = await p.evaluate(() => { const t = document.getElementById('tun'), b = t.getBoundingClientRect(); return [t.hidden, t.querySelectorAll('.pt b').length, b.left >= 0 && b.right <= innerWidth + 1]; });
     check(!r[0] && r[1] === 5 && r[2], 'phone: PID pop-up opens with P, I, Tf then D, Ramp and fits', r.join(' ')); await tap('#tun .popx', 'PID close'); }
 
+  // sensor sheet of the new magnetic sensors: menus, buttons, long names
+  for (const h of ['magi2c&motor=nema17h', 'magpwm']) {
+    const q = await open(h, true); await q.tap('.gear[data-sheet=sensor]'); await q.waitForTimeout(400);
+    const o = await q.evaluate(() => { const w = innerWidth, out = [...document.querySelectorAll('#sheet select, #sheet button, #sheet input')].filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.left < 0 || b.right > w + 1); }).map(e => e.id);
+      return [Math.max(document.documentElement.scrollWidth, innerWidth) - screen.width, out.join()]; });
+    check(o[0] <= 1 && !o[1], `phone: sensor sheet of ${h} fits the width`, o); await q.context().close();
+  }
   for (const v of ['mech', 'vec', 'hb', 'graph']) { if (!await tap(`#views button[data-v=${v}]`, `view ${v}`)) continue; await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: view ${v} fits the width`, o); }
   await p.context().close();
 

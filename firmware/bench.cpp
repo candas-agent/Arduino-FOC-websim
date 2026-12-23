@@ -31,8 +31,39 @@ int sensor_aligned = 0;
 #ifdef MAGNETIC_SPI_CS_PIN
 #include <SPI.h>
 #include "sensors/MagneticSensorSPI.h"
-// magnetic angle sensor (simulated board only): AS5047 on the SPI bus
+#include "sensors/MagneticSensorI2C.h"
+#include "sensors/MagneticSensorAnalog.h"
+#include "sensors/MagneticSensorPWM.h"
+// magnetic angle sensor (simulated board only): one of the four interfaces is linked at the start-up (sim_mag_if)
 MagneticSensorSPI magnetic = MagneticSensorSPI(AS5047_SPI, MAGNETIC_SPI_CS_PIN);
+static MagneticSensorI2C magnetic_i2c = MagneticSensorI2C(AS5600_I2C);
+static MagneticSensorAnalog magnetic_analog = MagneticSensorAnalog(MAGNETIC_ANALOG_PIN, 14, 1020);
+static MagneticSensorPWM magnetic_pwm = MagneticSensorPWM(MAGNETIC_PWM_PIN, 920, 4351, 128, 4223);
+static void magneticPWM() { magnetic_pwm.handlePWM(); }
+static void initMagnetic() {
+  switch (sim_mag_if) {
+    case 1:
+      magnetic_i2c = MagneticSensorI2C(sim_i2c_chip == 2 ? AS5048_I2C : sim_i2c_chip == 3 ? MT6701_I2C : AS5600_I2C);
+      magnetic_i2c.init();
+      Wire.setClock(sim_i2c_hz);
+      motor.linkSensor(&magnetic_i2c);
+      break;
+    case 2:
+      magnetic_analog = MagneticSensorAnalog(MAGNETIC_ANALOG_PIN, sim_an_min, sim_an_max);
+      magnetic_analog.init();
+      motor.linkSensor(&magnetic_analog);
+      break;
+    case 3:  // PWM output of an AS5600: periods of 4351 clocks, pulses of 128 to 4223
+      magnetic_pwm = MagneticSensorPWM(MAGNETIC_PWM_PIN, sim_mag_pwm_hz, 4351, 128, 4223);
+      magnetic_pwm.init();
+      if (sim_mag_pwm_irq) magnetic_pwm.enableInterrupt(magneticPWM);
+      motor.linkSensor(&magnetic_pwm);
+      break;
+    default:
+      magnetic.init();
+      motor.linkSensor(&magnetic);
+  }
+}
 #endif
 #ifdef ENCODER_A_PIN
 // incremental encoder (simulated board only): global so that the simulation can set its resolution before setup()
@@ -921,8 +952,7 @@ void bench_setup() {
 #endif
 #ifdef MAGNETIC_SPI_CS_PIN
   // absolute angle, direction and zero found by initFOC (THE MOTOR MOVES at ALIGN_VOLTAGE during the start-up)
-  magnetic.init();
-  motor.linkSensor(&magnetic);
+  initMagnetic();
 #endif
 
   motor.useMonitoring(bench_io);
