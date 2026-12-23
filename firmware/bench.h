@@ -122,3 +122,28 @@ float zero_crossing_flatness(const Sample* s, int n);
 
 // ripple (standard deviation) of the observer angle error [rad], around its circular mean
 float angle_error_ripple(const Sample* s, int n);
+
+#ifdef ENCODER_A_PIN
+// The index search of initFOC is a loop without delay(): each turn of it takes INDEX_LOOP_US here, or the simulated time
+// would stand still. A search that never ends blocks a board for good: after INDEX_SEARCH_S (the search is 1.5 turns at
+// 1 rad/s, 9.4 s) the loop is left so that the page goes on, with the firmware shown as blocked (sim_fw_blocked).
+#define INDEX_LOOP_US 100
+#define INDEX_SEARCH_S 12
+class BenchEncoder : public Encoder {
+ public:
+  using Encoder::Encoder;
+  int needsSearch() override {
+    if (!Encoder::needsSearch()) return 0;
+    if (sim_fw_blocked) return 1;
+    delayMicroseconds(INDEX_LOOP_US);
+    if (!t0) t0 = millis();
+    if (millis() - t0 < INDEX_SEARCH_S * 1000UL) return 1;
+    bench_io.println(F("SIMULATOR: the index search does not end, the firmware is blocked in initFOC() (Restart to leave)"));
+    sim_fw_blocked = true;
+    return 0;
+  }
+ private:
+  unsigned long t0 = 0;
+};
+extern BenchEncoder encoder;
+#endif

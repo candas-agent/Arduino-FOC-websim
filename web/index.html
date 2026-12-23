@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SimpleFOC Virtual Bench</title>
+<title>SimpleFOC PR 529 against dev</title>
+<meta name="claude:search" content="SimpleFOC virtual bench in the browser with two library versions, dev and dev with pull request 529. Pick a test (encoder index search, open-loop angle, reversed current sensor) and switch the library to compare how the simulated motor behaves. Also called web simulator, websim.">
 <meta name="claude:search" content="Virtual SimpleFOC bench in the browser, laid out like SimpleFOC Studio: the bench firmware compiled to WebAssembly drives a simulated motor and power stage whose parameters are set in the page (hall, encoder or sensorless). Digital read out, control loop and torque modes, real-time graph with true and measured values, PID configuration, limits, jogging, command line and custom commands, plus tabs for the real motor, mechanics, power stage, PWM, current sense and position sensor, and a 2D cross-section of the motor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
@@ -194,6 +195,12 @@ body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed
     <button id="info" class="info" aria-label="What this tool does and does not do" aria-haspopup="dialog">i</button></div>
   <div class="row"><span id="stat" class="stat"></span><button id="srst" data-t="rst" title="Restart the firmware (motor M)">Restart</button></div>
 </div>
+<div class="band" style="padding:6px 8px">
+  <fieldset class="card" id="prc"><legend>Pull request 529: compare with dev</legend>
+    <div class="row"><span>Library</span><span class="row" id="prl"></span></div>
+    <div class="row" id="prs" style="margin-top:8px"></div>
+    <p class="note" id="prn" aria-live="polite" style="margin:8px 0 0">Preview, not the published simulator. Pick a test, then switch the library to play the same test again.</p></fieldset>
+</div>
 <div id="load" data-t="load">Loading the firmware…</div>
 <div class="band" id="app" hidden style="padding-top:0">
   <div id="ptop"><div id="pbar"><button id="pen">Enable</button></div></div>
@@ -369,7 +376,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
    board:'Bus and MOSFETs of the board (R_ds_on: also the sense resistance when Current sense reads across the MOSFETs). Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
    pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Extra dead time and edge shift per leg: half-bridges that do not switch alike (the half-bridges view shows each leg). Loop time: one loop() of the firmware on the MCU.',
    cs:'Low-side sensing: sense resistance (a shunt, or the R_ds_on of the low-side MOSFETs) and inverting amplifier gain, as given to LowsideCurrentSense; 2 phases (the 3rd from Kirchhoff) or 3. Reading with the MOSFETs off: R_ds_on sensing reads high while the driver is disabled. The offsets and gain errors appear after the start-up calibration (drift; phase C without error).',
-   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees. The angle is interpolated between the edges (SmoothingSensor).', hallraw:'Placement errors of the hall sensors, in electrical degrees. HallSensor alone (ST5): the angle moves in 60° electrical steps.', f103:'Model of the STM32F103 hoverboard board and its wheel, fitted to the bench (current sense offsets of -0.05 A left after the start-up calibration). Hall sensors interpolated by the SmoothingSensor, as in the Hall (smoothing) option; it starts at 1 rad/s with a soft velocity PI (P 0.2, I 0.3).', magnetic:'Absolute magnetic angle sensor AS5047 on SPI (SimpleFOC MagneticSensorSPI, 14 bits): the true rotor angle plus its zero offset, read at each loop. initFOC finds its direction and zero at the start-up (the motor moves).', magi2c:'Absolute magnetic angle sensor on I2C (SimpleFOC MagneticSensorI2C): AS5600, AS5048B or MT6701. The bus is slow: each reading makes the firmware loop longer, so the angle is older and the current loop slower than on SPI. Compare the loop rate and the true Cq with the SPI sensor, and try a faster clock. initFOC finds the direction and zero at the start-up (the motor moves).', maganalog:'Absolute magnetic angle sensor with an analog output (SimpleFOC MagneticSensorAnalog), read by analogRead(): the angle moves in coarse steps, 1007 per turn with a 10 bit ADC, which shows in the measured velocity. initFOC finds the direction and zero at the start-up (the motor moves).', magpwm:'Absolute magnetic angle sensor with a PWM output (SimpleFOC MagneticSensorPWM), here an AS5600: the length of each pulse gives the angle. One new angle per period, 1.1 ms at 920 Hz: the firmware works with an old angle, more so at high speed. initFOC finds the direction and zero at the start-up (the motor moves).', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
+   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees. The angle is interpolated between the edges (SmoothingSensor).', hallraw:'Placement errors of the hall sensors, in electrical degrees. HallSensor alone (ST5): the angle moves in 60° electrical steps.', f103:'Model of the STM32F103 hoverboard board and its wheel, fitted to the bench (current sense offsets of -0.05 A left after the start-up calibration). Hall sensors interpolated by the SmoothingSensor, as in the Hall (smoothing) option; it starts at 1 rad/s with a soft velocity PI (P 0.2, I 0.3).', magnetic:'Absolute magnetic angle sensor AS5047 on SPI (SimpleFOC MagneticSensorSPI, 14 bits): the true rotor angle plus its zero offset, read at each loop. initFOC finds its direction and zero at the start-up (the motor moves).', magi2c:'Absolute magnetic angle sensor on I2C (SimpleFOC MagneticSensorI2C): AS5600, AS5048B or MT6701. The bus is slow: each reading makes the firmware loop longer, so the angle is older and the current loop slower than on SPI. Compare the loop rate and the true Cq with the SPI sensor, and try a faster clock. initFOC finds the direction and zero at the start-up (the motor moves).', maganalog:'Absolute magnetic angle sensor with an analog output (SimpleFOC MagneticSensorAnalog), read by analogRead(): the angle moves in coarse steps, 1007 per turn with a 10 bit ADC, which shows in the measured velocity. initFOC finds the direction and zero at the start-up (the motor moves).', magpwm:'Absolute magnetic angle sensor with a PWM output (SimpleFOC MagneticSensorPWM), here an AS5600: the length of each pulse gives the angle. One new angle per period, 1.1 ms at 920 Hz: the firmware works with an old angle, more so at high speed. initFOC finds the direction and zero at the start-up (the motor moves).', encoder:'Incremental A/B encoder: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor). With an index, initFOC first turns the motor to find it.', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
 // one firmware build per position sensor (include/board_sim.h); the power stage values are parameters (tabs)
 const SENSORS = {
  hall: {file:'simfw_hall.js', name:'Hall (smoothing)', halls:true, closed:true, init:['XT0','XS0','XI0','MT2','MC0','M0.3','ME1']},
@@ -404,7 +411,8 @@ const MOTORS = {
    src:'The same NEMA 17 motor and load as the other stepper preset (17HS19-2004S1 datasheet values, load, friction and detent torque estimated), wired to a three phase driver: coil A between phases A and C, coil B between phases B and C. Its own firmware build: HybridStepperMotor + BLDCDriver3PWM + InlineCurrentSense on phases A and B, or A, B and C (Measured phases, Current sense tab), encoder or magnetic sensor. Phase C carries both coil currents back, and a coil gets less voltage than on two H-bridges: at most half the bus with sine PWM, 0.71 of it with space vector PWM, so the top speed is lower. The library has no trapezoidal modulation for this motor. The half-bridges are ideal (no switching, no dead time, no current sense error but the noise; no PWM view). Velocity PI for this load: P 0.05, I 1.'}};
 // SimpleFOC library compiled in: the official dev branch (the tool has SimpleFOC's defects)
 const LIBS = {
-  dev: {suffix:'', init:['XR1', 'MLU4']}};  // XR1: plain SimpleFOC (the bench neither resets the voltage limit every loop nor forces MT2)
+  dev: {suffix:'', plain:true, init:['XR1', 'MLU4'], name:'dev'},
+  pr529: {suffix:'-pr529', plain:true, init:['XR1', 'MLU4'], name:'dev + PR 529'}};  // XR1: plain SimpleFOC (the bench neither resets the voltage limit every loop nor forces MT2)
 // the page stays standard: SimpleFOC dev only (experiments with the bench library changes run natively, ../README.md)
 let sensor = 'hall', lib = 'dev', board = 'esc1', motor = 'wheel';
 let help = false;
@@ -427,7 +435,7 @@ const magnetic = () => (B().build || sensor) === 'magnetic';  // any of the four
 const STEPPER_SENSORS = ['encoder', 'magnetic', 'magi2c', 'maganalog', 'magpwm'];
 const fileOf = b => (stepper() ? (hybrid() ? 'simfw_hybrid_' : 'simfw_stepper_') + (SENSORS[b].build || b) + '.js' : SENSORS[b].file).replace('.js', LIBS[lib].suffix + '.js');
 // start-up commands of the build: the library's first; plain SimpleFOC has no dead-time compensation (D... dropped)
-const initCmds = () => LIBS[lib].init.concat(B().init.filter(c => lib !== 'dev' || !/^D/.test(c)), BOARDS[board].init || [], MOTORS[motor].init || []);
+const initCmds = () => LIBS[lib].init.concat(B().init.filter(c => !LIBS[lib].plain || !/^D/.test(c)), BOARDS[board].init || [], MOTORS[motor].init || []);
 let LL = null;
 const L = () => LL || (LL = Object.assign({}, TXT));
 
@@ -491,6 +499,8 @@ const MT = {
   {k:'csgain', n:'Amplifier gain', min:1, max:100, step:0.5, sc:1, u:'×', d:1, fw:1, h:'Gain of the current amplifier (inverting).'},
   {k:'csn', n:'Measured phases', min:2, max:3, step:1, sc:1, u:'', d:0, fw:1, h:'2: the third phase is computed; 3: all measured.'},
   {k:'fw_csdrv', n:'Offsets, driver on', chk:1, min:0, max:1, step:1, sc:1, u:'', d:0, fw:1, h:'1: the start-up offset calibration runs with the driver enabled (needed for R_ds_on sensing); 0: driver off (shunt boards).'},
+  {k:'fw_csalign', n:'Align at start-up', chk:1, min:0, max:1, step:1, sc:1, u:'', d:0, fw:1, h:'Checked: initFOC checks the order and the sign of the current measurements (driverAlign), the motor moves. Unchecked: skip_align.'},
+  {k:'csc_rev', n:'Phase C reversed', chk:1, min:0, max:1, step:1, sc:1, u:'', d:0, fw:1, h:'Current amplifier of phase C wired the wrong way round (3 measured phases). The alignment at start-up should correct it.'},
   {k:'tset', n:'Settling time', min:0, max:10, step:0.1, sc:1e6, u:'µs', d:1, h:'Time constant of the reading after the low side turns on. Sampled in the middle of the low-side window: at high duty the window is short and the current reads low. 0: ideal.'},
   {k:'adc_off_shift', n:'Reading, MOSFETs off', min:0, max:0.5, step:0.01, sc:1, u:'V', d:2, h:'ADC shift of a phase whose MOSFETs are off (R_ds_on sensing reads high).'},
   {k:'noise', n:'Sense noise', min:0, max:0.5, step:0.01, sc:1, u:'A', d:2, h:'Random noise of each reading (standard deviation).'},
@@ -499,6 +509,8 @@ const MT = {
   {k:'gaina', n:'Gain error A', min:-10, max:10, step:0.5, sc:100, u:'%', d:1, h:'Gain error of phase A: ripple at 2× the electrical frequency.'},
   {k:'gainb', n:'Gain error B', min:-10, max:10, step:0.5, sc:100, u:'%', d:1, h:'Gain error of phase B.'}],
  sensor: [
+  {k:'enc_index_on', n:'Index', chk:1, min:0, max:1, step:1, sc:1, u:'', d:0, fw:1, enc:1, h:'Encoder with an index line (Encoder(A, B, ppr, index)): initFOC first turns the motor slowly until it sees it. The start-up is shown.'},
+  {k:'enc_index', n:'Index place', min:0.05, max:0.95, step:0.05, sc:1, u:'turn', d:2, fw:1, enc:1, h:'Where the index is, in turns after the power-up position.'},
   {k:'ppr', n:'Encoder lines', min:16, max:4096, step:16, sc:1, u:'/turn', d:0, fw:1, enc:1, h:'Lines per turn (4 counts per line).'},
   {k:'i2c_chip', n:'Chip', opts:[[1, 'AS5600 (12 bits)'], [2, 'AS5048B (14 bits)'], [3, 'MT6701 (14 bits)']], sc:1, u:'', d:0, fw:1, on:['magi2c'], h:'Magnetic sensor on the I2C bus: 4096 positions per turn on 12 bits, 16384 on 14 bits.'},
   {k:'i2c_hz', n:'I2C clock', opts:[[100, '100 kHz (default of Wire)'], [400, '400 kHz'], [1000, '1 MHz']], sc:1e-3, u:'kHz', d:0, fw:1, on:['magi2c'], h:'Wire.setClock(). One reading takes about 0.48 ms at 100 kHz, 0.12 ms at 400 kHz and 0.05 ms at 1 MHz: it is added to every firmware loop (loop rate at the top of the page).'},
@@ -576,7 +588,7 @@ function miniFit() {
   if (!phone) { document.body.classList.remove('mini'); return; }
   $('mini').hidden = false; $('mini').style.height = '0px';
   const top = $('mini').getBoundingClientRect().top + scrollY, pad = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
-  const free = Math.floor(innerHeight - top - pad - 4), on = free >= 100;  // the page then fits the screen exactly
+  const free = Math.floor(innerHeight - top + $('prc').parentElement.offsetHeight - pad - 4), on = free >= 100;  // the page then fits the screen exactly, below the comparison card
   $('mini').hidden = !on; document.body.classList.toggle('mini', on);
   if (on) { $('mini').style.height = free + 'px'; miniDirty = true; miniShow(); }
 }
@@ -666,8 +678,10 @@ async function boot() {
   defs = {};
   for (const t in MT) for (const p of MT[t]) defs[p.k] = m.ccall('sim_get', 'number', ['string'], [p.k]);  // build defaults, before the start-up
   for (const [k, v] of Object.entries(base())) if (!Number.isNaN(defs[k])) defs[k] = v;  // the board and motor presets are the defaults of the page (keys this build has: the stepper builds have no inverter)
-  m.ccall('sim_init', 'number', ['string'], [Object.entries(Object.assign(base(), B().p, over)).filter(([k]) => !fixedFw(k)).map(([k, v]) => k + '=' + v).join(' ')]);
+  const ns = m.ccall('sim_init', 'number', ['string'], [Object.entries(Object.assign(base(), B().p, over)).filter(([k]) => !fixedFw(k)).map(([k, v]) => k + '=' + v).join(' ')]);
   M = m; readOut();
+  // start-up worth seeing (index search, current sense alignment): replayed at the sim speed, the commands wait
+  if (ns > 1) { const H = m.HEAPF32, p = m.ccall('sim_samples', 'number', [], []) >> 2; replay = {d: H.slice(p, p + ns * NCH), k: ns, i: 0, t: H[p]}; }
   $('load').hidden = true; $('app').hidden = false;
   buildConfig(); buildMech();
   const mine = fwSet, en = userEn; fwSet = {};
@@ -1479,9 +1493,9 @@ $('views').querySelector('[data-v="mech"]').click();  // the motor view first, b
 // custom commands: default list (bench commands) until the user changes it
 const ccList = () => cc || CC_DEF;
 const ccCmd = c => c === 'DB*' ? 'DB1.8' : c;
-const ccCtl = () => prm ? (lib === 'dev' ? `MLU${+prm[31].toFixed(3)};` : '') + `DB${+prm[48].toFixed(3)};MT${prm[PRM.mt]};MC${prm[PRM.mc]};M${+prm[PRM.tg].toFixed(4)};ME${prm[PRM.en] > 0 ? 1 : 0}` : '';
+const ccCtl = () => prm ? (LIBS[lib].plain ? `MLU${+prm[31].toFixed(3)};` : '') + `DB${+prm[48].toFixed(3)};MT${prm[PRM.mt]};MC${prm[PRM.mc]};M${+prm[PRM.tg].toFixed(4)};ME${prm[PRM.en] > 0 ? 1 : 0}` : '';
 let ccQ = [], ccWait = 0;  // commands left of a sequence, sim time to wait for
-const ccSend = c => { ccQ = ccCmd(c).replace('{v0}', lib === 'dev' ? 'DB0;MLU0' : 'DB0').replace('{ctl}', ccCtl()).split(';').map(x => x.trim()).filter(Boolean); ccWait = 0; ccTick(); };
+const ccSend = c => { ccQ = ccCmd(c).replace('{v0}', LIBS[lib].plain ? 'DB0;MLU0' : 'DB0').replace('{ctl}', ccCtl()).split(';').map(x => x.trim()).filter(Boolean); ccWait = 0; ccTick(); };
 function ccTick() {  // each frame: sends the next commands of a sequence, up to the next wait
   if (!ccQ.length || !M || !st || st[8] < ccWait) return;
   while (ccQ.length) { const c = ccQ.shift(), w = /^@([0-9.]+)$/.exec(c); if (w) { ccWait = st[8] + w[1] / 1000; return; } send(c); }
@@ -1530,6 +1544,35 @@ function setSensor(b) {  // the parameters are kept: only the firmware build cha
 }
 
 $('ssens').onchange = e => { if (e.target.value === sensor) return; setSensor(e.target.value); restart(); };
+// ---------------------------------------------------------------- pull request preview: the same test on both libraries
+const TESTS = {
+  index: {n:'Index search', sensor:'encoder', over:{enc_index_on:1, fw_align:1}, c:'MT2;MC1;M3;ME1',
+    dev:'The start-up turns the wheel slowly, finds the index (0.3 turn), aligns, then runs at 3 rad/s.',
+    pr529:'The wheel does not turn: the search never ends and the firmware stays blocked in initFOC().'},
+  angle: {n:'Open-loop angle', sensor:'hall', over:{}, c:'ME0;MT0;MLU1.5;MLV5;MC4;M0;ME1;@1500;M6.28;@3000;M-6.28',
+    dev:'Goes to 0, then one turn forward (6.28 rad), then to -6.28 rad.',
+    pr529:'The wheel never moves: at the first negative step the angle of the library jumps to about -10.7 million rad and stays there.'},
+  phasec: {n:'Phase C reversed', sensor:'hall', over:{fw_csalign:1, csc_rev:1}, c:'MT2;MC1;M5;ME1',
+    dev:'The start-up sees that phase C reads with the wrong sign and corrects it ("CS: Inv C"), then the wheel runs at 5 rad/s with about 0.3 A.',
+    pr529:'The wrong sign is not corrected: the wheel stays locked with about 8 A in the motor.'}};
+let test = null;
+function prCard() {
+  $('prl').innerHTML = Object.keys(LIBS).map(k => `<button data-lib="${k}"${k === lib ? ' class="on"' : ''} aria-pressed="${k === lib}">${LIBS[k].name}</button>`).join('');
+  $('prs').innerHTML = Object.keys(TESTS).map(k => `<button data-test="${k}"${k === test ? ' class="on"' : ''} aria-pressed="${k === test}">${TESTS[k].n}</button>`).join('');
+  if (test) $('prn').textContent = LIBS[lib].name + ': ' + TESTS[test][lib];
+  document.querySelectorAll('#prl button').forEach(b => b.onclick = () => { lib = b.dataset.lib; play(); });
+  document.querySelectorAll('#prs button').forEach(b => b.onclick = () => { test = b.dataset.test; play(); });
+}
+async function play() {
+  try { localStorage.setItem('benchsim.lib', lib); } catch (e) {}
+  const t = TESTS[test];
+  if (t) { board = 'esc1'; motor = 'wheel'; src = 'lab'; over = Object.assign({}, t.over); fwSet = {}; keepCtl = false; userEn = 1;
+    $('sboard').value = board; $('smotor').value = motor; sensor = t.sensor; sensOpts(); setSensor(sensor); }
+  prCard(); saveHash();
+  if (!psuOn) psuPower(true); else await boot().catch(e => { $('load').textContent = L().err + e; });
+  if (t) { $('views').querySelector('[data-v="mech"]').click(); st = null; ccSend(t.c); }
+}
+prCard();
 function applyText() {
   LL = null;
   document.querySelectorAll('[data-t]').forEach(el => { const v = L()[el.dataset.t]; if (typeof v === 'string') el.textContent = v; });

@@ -5,6 +5,7 @@
 #             stepper_encoder | stepper_magnetic (two phase stepper motor, 4PWM, inline current sense)
 #             hybrid_encoder | hybrid_magnetic (the same motor on a three phase driver: HybridStepperMotor, 3PWM)
 #     magnetic: SPI, I2C, analog or PWM sensor, chosen at the start-up (parameter mag_if)
+#   SUFFIX=-name ./build.sh ...: another library version beside the first one (simfw_<sensor>-name), see LIBS in web/index.html
 #     native: ./simfw_<sensor> (console, scripts, see README.md)
 #     web:    web/simfw_<sensor>.js (WebAssembly embedded; needs Emscripten: source <emsdk>/emsdk_env.sh)
 # The library is compiled unmodified; only its lowest layer (PWM, ADC, pins, SPI, time) is replaced by sim/simfw.cpp.
@@ -40,11 +41,14 @@ INC="-I firmware -I sim/stub -I sim -I $M -I $S -I $D"
 # magnetic sensors of Arduino-FOC-sim (sim/magnetic.h) and its Wire.h; last: Arduino.h and SPI.h are the ones of sim/stub
 INC="$INC -I ext/arduino-foc-sim/sim -I ext/arduino-foc-sim/sim/arduino"
 case "$TARGET" in
-  native) CC=gcc; CXX=g++; OUT=simfw_$SENSOR ;;
-  web)    CC=emcc; CXX=em++; OUT=web/simfw_$SENSOR.js; mkdir -p web ;;
+  native) CC=gcc; CXX=g++; OUT=simfw_$SENSOR$SUFFIX ;;
+  web)    CC=emcc; CXX=em++; OUT=web/simfw_$SENSOR$SUFFIX.js; mkdir -p web ;;
   *) echo "target: native or web"; exit 2 ;;
 esac
-OBJ=obj/$TARGET/$SENSOR
+# On the boards (GCC) __builtin_signbit() of a negative float is INT_MIN, with Clang / Emscripten it is 1: library code
+# that uses the value itself (pull request 529, _sign()) must get the one of the boards.
+[ "$TARGET" = web ] && DEFS="$DEFS -D__builtin_signbit(x)=(__builtin_signbit(x)?-2147483647-1:0)"
+OBJ=obj/$TARGET/$SENSOR$SUFFIX
 mkdir -p $OBJ
 OBJS=""
 for f in "$S/BLDCMotor.cpp" "$S/common/base_classes/FOCMotor.cpp" "$S/common/base_classes/CurrentSense.cpp" \

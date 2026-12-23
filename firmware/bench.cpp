@@ -67,9 +67,10 @@ static void initMagnetic() {
 #endif
 #ifdef ENCODER_A_PIN
 // incremental encoder (simulated board only): global so that the simulation can set its resolution before setup()
-Encoder encoder = Encoder(ENCODER_A_PIN, ENCODER_B_PIN, ENCODER_PPR);
+BenchEncoder encoder = BenchEncoder(ENCODER_A_PIN, ENCODER_B_PIN, ENCODER_PPR);
 static void encA() { encoder.handleA(); }
 static void encB() { encoder.handleB(); }
+static void encI() { encoder.handleIndex(); }
 #endif
 #ifdef HALL_A_PIN
 // XG<state>[,<loops>]: invalid hall state injected for some loops (hall_glitch.cpp, see docs/equiv-tests.md)
@@ -893,7 +894,7 @@ void bench_setup() {
   driver.init();
   motor.linkDriver(&driver);
 
-  // current sense: the phases are wired to known pins, no alignment needed
+  // current sense: the phases are wired to known pins, the alignment of initFOC is optional (parameter fw_csalign)
   currentSense.linkDriver(&driver);
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
 #ifndef CS_CALIBRATE_DRIVER_ON
@@ -906,7 +907,7 @@ void bench_setup() {
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
   if (CS_CALIBRATE_DRIVER_ON) driver.disable();
 #endif
-  currentSense.skip_align = true;
+  currentSense.skip_align = !sim_cs_align;
   motor.linkCurrentSense(&currentSense);
 
   motor.voltage_sensor_align = ALIGN_VOLTAGE;  // used by the dead-time calibration to align the rotor
@@ -943,11 +944,12 @@ void bench_setup() {
   motor.zero_electric_angle = 0;
 #endif
 #ifdef ENCODER_A_PIN
-  // no index: initFOC aligns the encoder (THE MOTOR MOVES at ALIGN_VOLTAGE during the start-up)
+  // initFOC looks for the index if there is one, then aligns the encoder (THE MOTOR MOVES at ALIGN_VOLTAGE during the start-up)
   encoder.quadrature = Quadrature::ON;
   encoder.pullup = Pullup::USE_EXTERN;
+  encoder.index_pin = sim_enc_index ? ENCODER_INDEX_PIN : 0;
   encoder.init();
-  encoder.enableInterrupts(encA, encB);
+  encoder.enableInterrupts(encA, encB, encI);
   motor.linkSensor(&encoder);
 #endif
 #ifdef MAGNETIC_SPI_CS_PIN
@@ -960,7 +962,7 @@ void bench_setup() {
 
   motor.init();
   motor.tuneCurrentController(CURRENT_BANDWIDTH);
-  // current sense alignment skipped, sensor alignment known (hall board) or no sensor: the motor does not move here
+  // sensor alignment known (hall board) or no sensor, current sense alignment skipped: the motor does not move here
   motor.initFOC();
 #if defined(HALL_A_PIN) || defined(ENCODER_A_PIN) || defined(MAGNETIC_SPI_CS_PIN) || defined(OBSERVER_LINKED)
   sensor_aligned = motor.motor_status == FOCMotorStatus::motor_ready ? 1 : 0;

@@ -8,7 +8,8 @@
 
 extern float sim_supply_voltage, sim_dead_zone, sim_cs_shunt, sim_cs_gain, sim_encoder_ppr, sim_align_voltage,
     sim_current_bandwidth;
-extern bool sim_cs_cal_driver;
+extern bool sim_cs_cal_driver, sim_enc_index, sim_cs_align;
+extern bool sim_fw_blocked;  // firmware stuck in an endless loop: the simulator keeps its last outputs
 extern long sim_pwm_frequency;
 extern int sim_cs_pin_c, sim_pole_pairs;
 // magnetic sensor: interface (0 SPI, 1 I2C, 2 analog, 3 PWM), I2C chip (1 AS5600, 2 AS5048B, 3 MT6701) and clock [Hz],
@@ -73,9 +74,11 @@ extern bool sim_mag_pwm_irq;
 #define SENSOR_DIRECTION    Direction::CCW
 #define OBSERVER_DEFAULT_ON 0
 #elif defined(SIM_SENSOR_ENCODER)
-// incremental encoder (A/B quadrature, no index): counts from the power-up position, aligned by initFOC
+// incremental encoder (A/B quadrature): counts from the power-up position, aligned by initFOC; with an index
+// (parameter enc_index_on), initFOC first turns the motor to find it
 #define ENCODER_A_PIN       PB6
 #define ENCODER_B_PIN       PB7
+#define ENCODER_INDEX_PIN   PB8
 #define ENCODER_PPR         sim_encoder_ppr
 #define OBSERVER_DEFAULT_ON 0
 #elif defined(SIM_SENSOR_MAGNETIC)

@@ -68,9 +68,13 @@ class SimPlant {
   int hallCode() const { return 0; }
   int encA() const { return s.encA(); }
   int encB() const { return s.encB(); }
+  long encCount() const { return s.enc_count; }
 };
 #else
-typedef Plant SimPlant;
+struct SimPlant : Plant {
+  using Plant::Plant;
+  long encCount() const { return enc_count; }
+};
 #endif
 #include "bench.h"
 #include <SPI.h>
@@ -179,6 +183,10 @@ static Cfg cfg = {
     // firmware assumes, PWM frequency, dead zone (fraction of the period), sense resistor, amplifier gain
     // (inverting), measured phases (2 or 3), encoder lines
     {"fw_vsup", 26}, {"pwm", 16000}, {"dz", 0.01335}, {"shunt", 0.008}, {"csgain", 2.5}, {"csn", 2}, {"ppr", 1024},
+    // encoder with an index (0: none) and its place, turns after the power-up position; current sense alignment by initFOC
+    {"enc_index_on", 0}, {"enc_index", 0.3}, {"fw_csalign", 0},
+    // current amplifier of phase C wired the wrong way round (three measured phases)
+    {"csc_rev", 0},
     // magnetic sensor (sim/magnetic.h of Arduino-FOC-sim), interface of the magnetic builds: 0 SPI (AS5047), 1 I2C,
     // 2 analog output, 3 PWM output. I2C: chip 1 AS5600, 2 AS5048B, 3 MT6701, bus clock [Hz]. Analog: ADC bits, noise of
     // one reading [counts sd], time of one analogRead() [us]. PWM (AS5600): nominal frequency, the one the library is
@@ -211,16 +219,13 @@ static SimPlant* g_plant = nullptr;
 int sim_pole_pairs = 15;
 float sim_supply_voltage = 26, sim_dead_zone = 0.01335f, sim_cs_shunt = 0.008f, sim_cs_gain = -2.5f, sim_encoder_ppr = 1024;
 float sim_align_voltage = 1.5f, sim_current_bandwidth = 100.0f;
-bool sim_cs_cal_driver = true;
+bool sim_cs_cal_driver = true, sim_enc_index = false, sim_cs_align = false, sim_fw_blocked = false;
 long sim_pwm_frequency = 16000;
 int sim_cs_pin_c = _NC;
 int sim_mag_if = 0, sim_i2c_chip = 1, sim_an_min = 14, sim_an_max = 1020, sim_mag_pwm_hz = 920;
 long sim_i2c_hz = 100000;
 bool sim_mag_pwm_irq = true;
 extern BenchCurrentSense currentSense;
-#ifdef ENCODER_A_PIN
-extern Encoder encoder;
-#endif
 double simNow() { return g_plant ? g_plant->time() : 0; }
 
 // ---------------------------------------------------------------- magnetic angle sensors
@@ -285,6 +290,7 @@ class SimSerial : public Stream {
   static inline std::string out_log;   // everything the firmware printed
   static inline bool show = true, stamp = true, line_start = true;
   void out(const char* x) override {
+    if (sim_fw_blocked) return;
     out_log += x;
     if (!show) return;
     for (const char* c = x; *c; c++) {
@@ -329,6 +335,7 @@ static int g_coil_en[2] = {0, 0};  // enable pins of the bridges of coils A and 
 static void stepperEnable();
 #endif
 void digitalWrite(int pin, int v) {
+  if (sim_fw_blocked) return;
 #ifdef SIM_STEPPER
   if (pin == SIM_STEPPER_EN_A || pin == SIM_STEPPER_EN_B) {
     if (pin == SIM_STEPPER_EN_A) g_coil_en[0] = v != 0;
@@ -346,6 +353,7 @@ void digitalWrite(int pin, int v) {
 #define SIM_HALL_PIN_A HALL_A_PIN
 #define SIM_HALL_PIN_B HALL_B_PIN
 #endif
+static int g_index = 0;  // encoder index level
 int digitalRead(int pin) {
 #ifdef HALL_A_PIN
   if (!g_plant) return 0;
@@ -358,6 +366,7 @@ int digitalRead(int pin) {
   if (!g_plant) return 0;
   if (pin == ENCODER_A_PIN) return g_plant->encA();
   if (pin == ENCODER_B_PIN) return g_plant->encB();
+  if (pin == ENCODER_INDEX_PIN) return g_index;
 #endif
   int line;
   if (i2cPin(pin, line)) return line;
@@ -387,8 +396,14 @@ static void hallEdge(int k) {
 
 static void encEdge(int k) {
 #ifdef ENCODER_A_PIN
-  auto it = g_isr.find(k == 0 ? ENCODER_A_PIN : ENCODER_B_PIN);
-  if (it != g_isr.end() && it->second) it->second();
+  pinEdge(k == 0 ? ENCODER_A_PIN : ENCODER_B_PIN);
+  // index: high during one line per mechanical turn (as sim/hal.cpp of Arduino-FOC-sim)
+  const long cpr = (long)(4 * cfg["ppr"]);
+  if (sim_enc_index && cpr > 0) {
+    const long at = (long)(cfg["enc_index"] * cpr);
+    const int idx = (((g_plant->encCount() - at) % cpr) + cpr) % cpr < 4;
+    if (idx != g_index) { g_index = idx; pinEdge(ENCODER_INDEX_PIN); }
+  }
 #endif
   (void)k;
 }
@@ -413,6 +428,7 @@ static const int sim_ph[3] = {1, 0, 2};
 static const int sim_ph[3] = {0, 1, 2};
 #endif
 void _writeDutyCycle6PWM(float dc_a, float dc_b, float dc_c, PhaseState* ps, void*) {
+  if (sim_fw_blocked) return;
   float dc[3];
   dc[sim_ph[0]] = dc_a; dc[sim_ph[1]] = dc_b; dc[sim_ph[2]] = dc_c;
   g_plant->setDuty(dc[0], dc[1], dc[2]);
@@ -451,6 +467,7 @@ float _readADCVoltageLowSide(const int pin, const void*) {
 #ifndef SIM_CS_SHUNT_ADC
 #define SIM_CS_SHUNT_ADC CS_SHUNT
 #endif
+  if (pin == g_adc.pinC && cfg["csc_rev"] != 0) i = -i;
   double v = cfg["adc_mid"] + i * SIM_CS_SHUNT_ADC * CS_GAIN;
   if (x >= 0 && !g_plant->phaseEnabled(x)) v += cfg["adc_off_shift"];
   double q = 3.3 / std::pow(2.0, cfg["adc_bits"]);
@@ -475,6 +492,7 @@ void* _configure3PWM(long pwm_frequency, const int, const int, const int) {
   return &g_pwm;
 }
 void _writeDutyCycle3PWM(float a, float b, float c, void*) {
+  if (sim_fw_blocked) return;
   g_plant->s.setCoils(a - c, b - c);
   stepperEnable();
 }
@@ -486,6 +504,7 @@ void* _configure4PWM(long pwm_frequency, const int, const int, const int, const 
   return &g_pwm;
 }
 void _writeDutyCycle4PWM(float a1, float b1, float a2, float b2, void*) {
+  if (sim_fw_blocked) return;
   g_plant->s.setCoils(b1 - a1, b2 - a2);
   stepperEnable();
 }
@@ -530,7 +549,7 @@ static VScope* g_vscope = nullptr;  // serve mode with scpi=<port>
 
 static void step() {
   g_us_call = cfg["us_call"]; g_loop_used = 0; g_in_loop = true;
-  loop();
+  if (!sim_fw_blocked) loop();
   g_in_loop = false;
   double us = observer_on ? cfg["loop_obs_us"] : cfg["loop_us"];
   if (cfg["loop_jit"] > 0) {
@@ -578,7 +597,7 @@ static const char* const STEPPER_CFG[] = {"loop_us", "loop_jit", "us_call", "us0
 #ifdef SIM_HYBRID
     "csn",
 #endif
-    "mag_if", "i2c_chip", "i2c_hz", "an_bits", "an_noise", "an_us", "mag_pwm_hz", "mag_pwm_err", "mag_pwm_irq", "sensor_rev", "csgain", "ppr", "mag_offset", "mag_ecc", "mag_ecc_ph", "fw_align", "fw_cbw",
+    "mag_if", "i2c_chip", "i2c_hz", "an_bits", "an_noise", "an_us", "mag_pwm_hz", "mag_pwm_err", "mag_pwm_irq", "sensor_rev", "csgain", "ppr", "enc_index_on", "enc_index", "mag_offset", "mag_ecc", "mag_ecc_ph", "fw_align", "fw_cbw",
     "fw_R", "adc_mid", "adc_bits", "stamp", "echo", "serve", "speed", "R", "L", "kt", "det", "vbus", "J", "B", "tc", "tl"};
 static bool stepperKey(const std::string& k) { for (const char* x : STEPPER_CFG) if (k == x) return true; return false; }
 static bool setPlant(const std::string& k, double v) {
@@ -605,7 +624,7 @@ static void startFirmware() {
   sp.tload = cfg["tload"]; sp.th0 = cfg["th0"] * M_PI / 180;
   sim_supply_voltage = (float)cfg["fw_vsup"]; sim_pwm_frequency = (long)cfg["pwm"];
   sim_cs_shunt = (float)cfg["shunt"]; sim_cs_gain = (float)cfg["csgain"];  // inline amplifier, not inverting
-  sim_encoder_ppr = (float)cfg["ppr"];
+  sim_encoder_ppr = (float)cfg["ppr"]; sim_enc_index = cfg["enc_index_on"] != 0;
   magneticSetup();
   sim_align_voltage = (float)cfg["fw_align"]; sim_current_bandwidth = (float)cfg["fw_cbw"];
   sim_cs_pin_c = cfg["csn"] >= 3 ? PA5 : _NC;  // hybrid only
@@ -682,10 +701,10 @@ static void startFirmware() {
   sim_supply_voltage = (float)cfg["fw_vsup"]; sim_pwm_frequency = (long)cfg["pwm"]; sim_dead_zone = (float)cfg["dz"];
   sim_cs_shunt = (float)(cfg["rds_sense"] > 0 ? cfg["rds"] : cfg["shunt"]);  // across the MOSFETs: their R_ds_on
   sim_cs_gain = -(float)cfg["csgain"]; sim_cs_pin_c = cfg["csn"] >= 3 ? PA5 : _NC;
-  sim_encoder_ppr = (float)cfg["ppr"];
+  sim_encoder_ppr = (float)cfg["ppr"]; sim_enc_index = cfg["enc_index_on"] != 0;
   magneticSetup();
   sim_align_voltage = (float)cfg["fw_align"]; sim_current_bandwidth = (float)cfg["fw_cbw"];
-  sim_cs_cal_driver = cfg["fw_csdrv"] != 0;
+  sim_cs_cal_driver = cfg["fw_csdrv"] != 0; sim_cs_align = cfg["fw_csalign"] != 0;
   currentSense = LowsideCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);  // constructed before these values were known
   // the firmware knows the motor: R, Ld, Lq, KV of the model at the start-up (changed later in the page: model only,
   // a wrong motor data set for the firmware, until "Copy to the firmware" or the next start-up)
@@ -703,7 +722,7 @@ static void startFirmware() {
 #endif
   { const int cs[3] = {CS_PINS}; pp.adc3 = _isset(cs[2]); }  // 3 measured phases (shunt boards)
   pp.adc_rail = cfg["adc_rail"] != 0 ? cfg["adc_rail"] : cfg["adc_mid"] / std::fabs((double)SIM_CS_SHUNT_ADC * (double)CS_GAIN);
-  g_plant = new Plant(pp);
+  g_plant = new SimPlant(pp);
   g_m = &g_mag_model;
   g_plant->onHall = hallEdge;
   g_plant->onEnc = encEdge;
@@ -931,6 +950,7 @@ enum { S_T, S_IA, S_IB, S_IC, S_MIA, S_MIB, S_ID, S_IQ, S_MID, S_MIQ, S_UD, S_UQ
        S_HALL, S_EN, S_TARGET, S_SP, S_THM, S_ANG, S_IQA, S_I2A, S_VB, S_ISUP, S_N };
 static std::vector<float> g_buf;
 static bool g_rec = false;  // inside sim_run: samples recorded
+static bool g_rec_init = false;  // inside sim_init with a start-up worth showing: one sample per 0.5 ms
 static size_t g_out_pos = 0;
 static float g_status[12];
 extern "C" {
@@ -947,8 +967,11 @@ EMSCRIPTEN_KEEPALIVE int sim_init(const char* kv) {  // "key=value key=value", t
   }
   cfg["stamp"] = 0;
   SimSerial::show = false;
+  // index search or current sense alignment: the start-up moves the motor in a way worth seeing, the page replays it
+  g_rec_init = cfg["enc_index_on"] != 0 || cfg["fw_csalign"] != 0;
   startFirmware();
-  return 0;
+  g_rec_init = false;
+  return (int)(g_buf.size() / S_N);
 }
 EMSCRIPTEN_KEEPALIVE void sim_cmd(const char* c) {
   for (const char* x = c; *x; x++) SimSerial::in.push_back(*x);
@@ -972,6 +995,17 @@ static void pushSample(double t0, double q0, double e0, double s0) {
 // a command that blocks the firmware (delay() in SA / initFOC, DC, XM...): the model runs on, one sample per loop
 // time, so that the page shows the motor move (it replays the samples in real time)
 static void blockingAdvance(double s) {
+  if (g_rec_init) {
+    static double t0 = 0, q0 = 0, e0 = 0, s0 = 0;
+    while (s > 1e-12) {
+      const double d = std::min(s, 5e-4);
+      advance(d); s -= d;
+      if (g_plant->time() - t0 < 4.9e-4) continue;
+      pushSample(t0, q0, e0, s0);
+      t0 = g_plant->time(); q0 = g_plant->iq_acc; e0 = g_plant->i2_acc; s0 = g_plant->isup_acc;
+    }
+    return;
+  }
   if (!g_rec) { advance(s); return; }
   const double h = cfg["loop_us"] * 1e-6;
   while (s > 1e-12) {
