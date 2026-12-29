@@ -138,6 +138,10 @@ async function main() {
     }
     // from the torque start (0.3 A) to velocity: the speed dips for ~1 s while the velocity PI integral builds up
     // (sensorless GD32: 4.1-4.7 rad/s mean over that second): steady state measured after it
+    // sensorless: from the 0.3 A of the page the wheel stands still and the velocity start is a matter of chance (native
+    // runs: 1 noise seed in 4 or 5, models 0.5.0 and 0.6.0 alike; the seed of the page was a lucky one with 0.5.0). Started
+    // with 1 A of torque first, as on the real board: 40 of 40
+    if (s === 'sensorless') { await cmd(p, 'M1'); await p.waitForTimeout(2000); }
     await cmd(p, 'MC1'); await cmd(p, 'M5'); await p.waitForTimeout(1000); r = await vel(p, 3000);
     // ESC1 sensorless velocity start from standstill: uncertain in the model (board description); torque start below
     if (s === 'sensorless&board=esc1') check(r.en && !r.ban, `${s}: M5 -> runs without fault (start not checked)`, r.v.toFixed(2));

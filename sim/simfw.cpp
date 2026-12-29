@@ -157,7 +157,7 @@ static Cfg cfg = {
     {"R", SIM_R}, {"Ld", SIM_LD}, {"Lq", SIM_LQ}, {"kv", SIM_KV}, {"pp", 15}, {"rds", SIM_RDS}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
-    // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
+    // saturation (flux drop at isat, plant.h), back-EMF harmonics 5 and 7, current sense settling time constant [s]
     // stepper build (SIM_STEPPER): coil inductance [H], torque constant [N m/A], detent torque [N m]
     {"L", 3.0e-3}, {"kt", 0.209}, {"det", 0.02},
     {"lsat", 0}, {"isat", 10}, {"h5", 0}, {"h7", 0}, {"tset", 0},
@@ -540,6 +540,9 @@ static void step() {
   us -= g_loop_used;                            // time already spent inside the loop (us_call)
   if (us > 0) advance(us * 1e-6);
 #ifndef SIM_STEPPER
+  // driver off: the eddy currents fade for ever towards 0, and such tiny numbers are ~10 times slower to compute with
+  if (std::fabs(g_plant->idl) < 1e-30) g_plant->idl = 0;
+  if (std::fabs(g_plant->iql) < 1e-30) g_plant->iql = 0;
   if (g_vscope) g_vscope->record(*g_plant);
 #endif
   if (g_trace && g_plant->time() >= g_trace_next) { traceRow(); g_trace_next += g_trace_dt; }
@@ -603,6 +606,9 @@ static void startFirmware() {
   sp.vbus = cfg["vbus"]; sp.fpwm = cfg["pwm"]; sp.pp = (int)cfg["pp"]; sp.R = cfg["R"]; sp.L = cfg["L"];
   sp.kt = cfg["kt"]; sp.det = cfg["det"]; sp.J = cfg["J"]; sp.B = cfg["B"]; sp.tc = cfg["tc"]; sp.tl = cfg["tl"];
   sp.tload = cfg["tload"]; sp.th0 = cfg["th0"] * M_PI / 180;
+#ifdef SIM_HYBRID
+  sp.hybrid = true;  // driver off: the currents of both coils end through the diodes of the three legs together
+#endif
   sim_supply_voltage = (float)cfg["fw_vsup"]; sim_pwm_frequency = (long)cfg["pwm"];
   sim_cs_shunt = (float)cfg["shunt"]; sim_cs_gain = (float)cfg["csgain"];  // inline amplifier, not inverting
   sim_encoder_ppr = (float)cfg["ppr"];
@@ -679,6 +685,7 @@ static void startFirmware() {
   pp.hda = cfg["hda"]; pp.hdb = cfg["hdb"]; pp.hdc = cfg["hdc"];
   pp.th0 = cfg["th0"] * M_PI / 180;
   pp.pp = (int)cfg["pp"];
+  pp.hdiv = 24;  // steps of the model per PWM period, 48 by default: 1.3 times faster in the browser, same currents and speeds
   sim_supply_voltage = (float)cfg["fw_vsup"]; sim_pwm_frequency = (long)cfg["pwm"]; sim_dead_zone = (float)cfg["dz"];
   sim_cs_shunt = (float)(cfg["rds_sense"] > 0 ? cfg["rds"] : cfg["shunt"]);  // across the MOSFETs: their R_ds_on
   sim_cs_gain = -(float)cfg["csgain"]; sim_cs_pin_c = cfg["csn"] >= 3 ? PA5 : _NC;
