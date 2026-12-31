@@ -540,9 +540,6 @@ static void step() {
   us -= g_loop_used;                            // time already spent inside the loop (us_call)
   if (us > 0) advance(us * 1e-6);
 #ifndef SIM_STEPPER
-  // driver off: the eddy currents fade for ever towards 0, and such tiny numbers are ~10 times slower to compute with
-  if (std::fabs(g_plant->idl) < 1e-30) g_plant->idl = 0;
-  if (std::fabs(g_plant->iql) < 1e-30) g_plant->iql = 0;
   if (g_vscope) g_vscope->record(*g_plant);
 #endif
   if (g_trace && g_plant->time() >= g_trace_next) { traceRow(); g_trace_next += g_trace_dt; }
