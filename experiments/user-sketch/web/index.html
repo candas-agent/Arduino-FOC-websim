@@ -52,7 +52,7 @@ pre{background:#101b42;border-radius:6px;padding:10px;margin:0;font-size:13px;wh
 </div>
 <script type="module">
 import { readSketch, wiring } from './sketch.mjs'; import { explain } from './explain.mjs'; import { MOTORS, motorCfg } from './motors.mjs'; import { pack, unpack } from './share.mjs';
-const HOME = '';  // address of this page for the links, when the page cannot know it
+const HOME = /claude|frame\./.test(location.hostname) ? 'https://claude.ai/artifact/3PzWcCGSc9ngeNzxSquN81' : '';  // claude.ai: the page does not know its address, and a # of more than about 100 letters does not reach it
 const $ = i => document.getElementById(i), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), sec = x => x.toFixed(2).replace('.', ',') + ' s';
 const EX = [['fixed', 'Tourner sans capteur'], ['follow', 'Aller et revenir avec un capteur AS5600'], ['old', 'Panne : rien ne tourne, aucun message'], ['wrong_en', 'Panne : la PWM sort, le moteur reste arrêté', { pin_en: 22 }], ['no_init', 'Panne : le moteur refuse de démarrer'], ['no_sensor', 'Panne : capteur branché ailleurs', { pin_sda: 19, pin_scl: 18 }]];
 const F = [['pin_a', 'PWM A'], ['pin_b', 'PWM B'], ['pin_c', 'PWM C'], ['pin_en', 'Activation'], ['pin_sda', 'SDA'], ['pin_scl', 'SCL'], ['pp', 'Paires de pôles'], ['vbus', 'Alimentation (V)'], ['tsim', 'Durée (s)']];
@@ -75,7 +75,7 @@ $('mks').onclick = () => { const v = { pin_a: 32, pin_b: 33, pin_c: 25, pin_en: 
 const open_ = s => { if (!s) return false; put(s); $('ex').value = ''; $('got').hidden = false; $('got').textContent = 'Programme reçu par un lien. Lis-le, puis appuie sur Jouer.'; return true; };
 $('share').onclick = async () => { const s = state(), url = (HOME || location.href.split('#')[0]) + '#' + pack(s), n = url.length, secret = /pass(word)?|passwd|ssid|WiFi\s*\.\s*begin|token|api_?key/i.test(s.ino);
   let t = 'Lien copié. '; try { await navigator.clipboard.writeText(url); } catch { t = ''; $('link').value = url; $('link').closest('details').open = true; $('link').select(); t = 'Copie le lien écrit plus bas. '; }
-  $('shared').textContent = t + (secret ? 'Attention, ton programme semble contenir un mot de passe ou un réseau : tous ceux qui ont le lien peuvent le lire.' : 'Tous ceux qui l’ont peuvent lire ton programme.') + (n > 2000 ? ` Il fait ${n} caractères, trop pour un message Discord (2000).` : ''); };
+  $('shared').textContent = t + (secret ? 'Attention, ton programme semble contenir un mot de passe ou un réseau : tous ceux qui ont le lien peuvent le lire.' : 'Tous ceux qui l’ont peuvent lire ton programme.') + (HOME ? ' Ici, sur claude.ai, il ne s’ouvre pas d’un clic : colle-le dans « Ouvrir un lien reçu ».' : '') + (n > 2000 ? ` Il fait ${n} caractères, trop pour un message Discord (2000).` : ''); };
 $('link').oninput = () => { if (unpack($('link').value)) { open_(unpack($('link').value)); $('link').value = ''; $('ino').scrollIntoView({ block: 'center' }); } };
 // ---- the worker
 let w, busy = null, id = 0, total = 0, files = {}; const packName = s => s.board + '-' + s.lib;
