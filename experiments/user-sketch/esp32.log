@@ -1,18 +1,16 @@
-sim.a 564514
-headers.json 5426485
-all.pch 13182136
-total 18736
--rw-r--r-- 1 runner runner 13182136 Jan  1 10:17 all.pch
--rw-r--r-- 1 runner runner     1065 Jan  1 10:17 flags.json
--rw-r--r-- 1 runner runner  5426485 Jan  1 10:17 headers.json
-drwxr-xr-x 2 runner runner     4096 Jan  1 10:17 o
--rw-r--r-- 1 runner runner   564514 Jan  1 10:17 sim.a
--rw-r--r-- 1 runner runner 7859609 Jan  1 10:17 out/v-esp32/all.pch.gz
--rw-r--r-- 1 runner runner     434 Jan  1 10:17 out/v-esp32/flags.json.gz
--rw-r--r-- 1 runner runner  816615 Jan  1 10:17 out/v-esp32/headers.json.gz
--rw-r--r-- 1 runner runner  181865 Jan  1 10:17 out/v-esp32/sim.a.gz
-===== old {"compile":1384,"link":187} 828418
-841 ms 
+sim.a 571244
+headers.json 5428871
+all.pch 13207744
+total 19756
+-rw-r--r-- 1 runner runner 13207744 Jan  1 12:04 all.pch
+-rw-r--r-- 1 runner runner     1065 Jan  1 12:04 flags.json
+-rw-r--r-- 1 runner runner  5428871 Jan  1 12:04 headers.json
+-rw-r--r-- 1 runner runner   817261 Jan  1 12:04 headers.json.gz
+drwxr-xr-x 2 runner runner     4096 Jan  1 12:04 o
+-rw-r--r-- 1 runner runner   571244 Jan  1 12:04 sim.a
+-rw-r--r-- 1 runner runner   184798 Jan  1 12:04 sim.a.gz
+===== old {"compile":1360,"link":145} 829167
+660 ms 
 ESP32-DRV: Configuring 3PWM in group: 0 on timer: 0
 ESP32-DRV: Configuring 2 operators.
 ESP32-DRV: Configuring 3 comparators.
@@ -26,8 +24,8 @@ Motor ready!
 
 [sim] setup() returned at 1.001 s 
  {"speed":0,"duty":[0,0,0],"dutySwing":0,"enabled":1,"code":0} 
-===== fixed {"compile":408,"link":116} 828430
-1754 ms 
+===== fixed {"compile":450,"link":91} 829179
+1275 ms 
 ESP32-DRV: Configuring 3PWM in group: 0 on timer: 0
 ESP32-DRV: Configuring 2 operators.
 ESP32-DRV: Configuring 3 comparators.
@@ -41,8 +39,8 @@ Motor ready!
 
 [sim] setup() returned at 1.001 s 
  {"speed":5,"duty":[0.74469,0.33313,0.42188],"dutySwing":0.5,"enabled":1,"code":0} 
-===== wrong_en {"compile":403,"link":108} 828430
-1601 ms 
+===== wrong_en {"compile":431,"link":89} 829179
+1208 ms 
 ESP32-DRV: Configuring 3PWM in group: 0 on timer: 0
 ESP32-DRV: Configuring 2 operators.
 ESP32-DRV: Configuring 3 comparators.
@@ -56,15 +54,15 @@ Motor ready!
 
 [sim] setup() returned at 1.001 s 
  {"speed":0,"duty":[0.74469,0.33313,0.42188],"dutySwing":0.5,"enabled":0,"code":0} 
-===== no_init {"compile":388,"link":110} 828417
-718 ms 
+===== no_init {"compile":400,"link":83} 829166
+573 ms 
 ERR-MOT:Init not possible, driver not init
 Motor ready!
 
 [sim] setup() returned at 0.000 s 
  {"speed":0,"duty":[0,0,0],"dutySwing":0,"enabled":0,"code":0} 
-===== input_only_pins {"compile":405,"link":112} 828430
-1344 ms 
+===== input_only_pins {"compile":391,"link":84} 829179
+1018 ms 
 ESP32-DRV: Configuring 3PWM in group: 0 on timer: 0
 ESP32-DRV: Configuring 2 operators.
 ESP32-DRV: Configuring 3 comparators.
@@ -78,7 +76,95 @@ Motor ready!
 
 [sim] setup() returned at 1.001 s 
  {"speed":0,"duty":[0,0,0.42188],"dutySwing":0,"enabled":1,"code":0} 
-===== typo {"compile":344} undefined
+===== typo {"compile":302} undefined
+sketch.ino:17:9: error: no member named 'mov' in 'BLDCMotor'
+   17 |   motor.mov(5)
+      |   ~~~~~ ^
+sketch.ino:17:15: error: expected ';' after expression
+   17 |   motor.mov(5)
+      |               ^
+      |               ;
+2 errors generated.
+
+sim.a 571082
+headers.json 5432202
+all.pch 13208024
+total 19760
+-rw-r--r-- 1 runner runner 13208024 Jan  1 12:05 all.pch
+-rw-r--r-- 1 runner runner     1065 Jan  1 12:05 flags.json
+-rw-r--r-- 1 runner runner  5432202 Jan  1 12:05 headers.json
+-rw-r--r-- 1 runner runner   817782 Jan  1 12:05 headers.json.gz
+drwxr-xr-x 2 runner runner     4096 Jan  1 12:05 o
+-rw-r--r-- 1 runner runner   571082 Jan  1 12:05 sim.a
+-rw-r--r-- 1 runner runner   184609 Jan  1 12:05 sim.a.gz
+===== old {"compile":1373,"link":137} 829078
+656 ms 
+ESP32-DRV: Configuring 3PWM in group: 0 on timer: 0
+ESP32-DRV: Configuring 2 operators.
+ESP32-DRV: Configuring 3 comparators.
+ESP32-DRV: Configuring 3 generators.
+ESP32-DRV: Configuring center-aligned pwm.
+ESP32-DRV: Enabling timer: 0
+ESP32-DRV: MCPWM configured!
+MOT:Init
+MOT:Enable driver.
+Motor ready!
+
+[sim] setup() returned at 1.001 s 
+ {"speed":0,"duty":[0,0,0],"dutySwing":0,"enabled":1,"code":0} 
+===== fixed {"compile":447,"link":88} 829090
+1281 ms 
+ESP32-DRV: Configuring 3PWM in group: 0 on timer: 0
+ESP32-DRV: Configuring 2 operators.
+ESP32-DRV: Configuring 3 comparators.
+ESP32-DRV: Configuring 3 generators.
+ESP32-DRV: Configuring center-aligned pwm.
+ESP32-DRV: Enabling timer: 0
+ESP32-DRV: MCPWM configured!
+MOT:Init
+MOT:Enable driver.
+Motor ready!
+
+[sim] setup() returned at 1.001 s 
+ {"speed":5,"duty":[0.74469,0.33313,0.42188],"dutySwing":0.5,"enabled":1,"code":0} 
+===== wrong_en {"compile":403,"link":88} 829090
+1186 ms 
+ESP32-DRV: Configuring 3PWM in group: 0 on timer: 0
+ESP32-DRV: Configuring 2 operators.
+ESP32-DRV: Configuring 3 comparators.
+ESP32-DRV: Configuring 3 generators.
+ESP32-DRV: Configuring center-aligned pwm.
+ESP32-DRV: Enabling timer: 0
+ESP32-DRV: MCPWM configured!
+MOT:Init
+MOT:Enable driver.
+Motor ready!
+
+[sim] setup() returned at 1.001 s 
+ {"speed":0,"duty":[0.74469,0.33313,0.42188],"dutySwing":0.5,"enabled":0,"code":0} 
+===== no_init {"compile":403,"link":85} 829077
+577 ms 
+ERR-MOT:Init not possible, driver not init
+Motor ready!
+
+[sim] setup() returned at 0.000 s 
+ {"speed":0,"duty":[0,0,0],"dutySwing":0,"enabled":0,"code":0} 
+===== input_only_pins {"compile":401,"link":86} 829090
+1005 ms 
+ESP32-DRV: Configuring 3PWM in group: 0 on timer: 0
+ESP32-DRV: Configuring 2 operators.
+ESP32-DRV: Configuring 3 comparators.
+ESP32-DRV: Configuring 3 generators.
+ESP32-DRV: Configuring center-aligned pwm.
+ESP32-DRV: Enabling timer: 0
+ESP32-DRV: MCPWM configured!
+MOT:Init
+MOT:Enable driver.
+Motor ready!
+
+[sim] setup() returned at 1.001 s 
+ {"speed":0,"duty":[0,0,0.42188],"dutySwing":0,"enabled":1,"code":0} 
+===== typo {"compile":290} undefined
 sketch.ino:17:9: error: no member named 'mov' in 'BLDCMotor'
    17 |   motor.mov(5)
       |   ~~~~~ ^
