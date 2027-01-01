@@ -24,3 +24,16 @@ globalThis.fetchGz = async u => { const r = await fetch(u); if (!r.ok) throw new
 open(sys.argv[2], 'w').write(head + s)
 P
 du -sh "$O"; ls -l "$O"/*/*.bin
+# page.sh <board pack> <out> text: the same files as base64 text, for a host that does not serve binary files
+[ "$3" = text ] || exit 0
+for f in "$O"/cc/*.bin "$O"/board/*.bin; do base64 -w0 $f > ${f%.bin}.txt; rm $f; done
+sed -i -E 's#\.bin\b#.txt#g' "$O/cc/bundle.js" "$O/worker.mjs"
+python3 - "$O/cc/bundle.js" <<'P'
+import sys
+s = open(sys.argv[1]).read(); a = "  const count = new TransformStream({ transform(c, x) { got += c.length; globalThis.onBytes?.(got); x.enqueue(c); } });"
+assert a in s
+s = s.replace(a, """  let rest = '';
+  const count = new TransformStream({ transform(c, x) { got += c.length * 3 / 4; globalThis.onBytes?.(got); const t = rest + new TextDecoder().decode(c), n = t.length & ~3; rest = t.slice(n);
+    if (n) x.enqueue(Uint8Array.from(atob(t.slice(0, n)), y => y.charCodeAt(0))); } });""")
+open(sys.argv[1], 'w').write(s)
+P
