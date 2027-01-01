@@ -1,37 +1,143 @@
-<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Essai : compiler un programme SimpleFOC dans la page</title>
-<meta name="claude:search" content="Page d'essai. On colle un programme Arduino SimpleFOC, il est compilé dans le navigateur par Clang, puis joué sur un ESP32 et un moteur simulés. La page montre le message série, la vitesse du moteur, la PWM et les durées mesurées.">
-<style>:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0e16,#eef1fa);--z:light-dark(#eef2ff,#151b31);--a:light-dark(#1240e0,#8aa4ff);--bad:light-dark(#b3131f,#ff8b93)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}header{background:#1240e0;color:#fff;padding:16px}h1{font-size:24px;line-height:1.15;margin:0 0 4px}header p{margin:0}
-main{max-width:1240px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
-textarea{width:100%;height:420px;font:13px/1.45 ui-monospace,monospace;background:var(--z);color:inherit;border:1px solid var(--a);padding:10px;white-space:pre}
-select,input,button{font:inherit;min-height:44px;padding:6px 10px;border:1px solid var(--a);background:var(--bg);color:inherit}button{background:#1240e0;color:#fff;font-weight:600;cursor:pointer}button:disabled{opacity:.5}
-:focus-visible{outline:3px solid var(--a);outline-offset:2px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:8px 0}.row label{display:grid;font-size:14px}.row input{width:70px}
-#say{font-size:20px;font-weight:600;margin:0}#say.bad{color:var(--bad)}pre{background:var(--z);padding:10px;margin:0;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto}svg{width:100%;height:130px;background:var(--z);display:block}h2{font-size:17px;margin:14px 0 6px}</style></head><body>
-<header><h1>Compiler un programme SimpleFOC dans la page</h1><p>Essai. SimpleFOC 2.4.0, ESP32 simulé, petit moteur de nacelle 12 V. Environ 34 Mo à télécharger, rien n'est envoyé.</p></header>
-<main><section><div class="row"><label>Exemple<select id="ex"></select></label></div><textarea id="ino" aria-label="Programme" spellcheck="false"></textarea>
-<div class="row"><label>PWM A<input id="pa" inputmode="numeric" value="32"></label><label>PWM B<input id="pb" inputmode="numeric" value="33"></label><label>PWM C<input id="pc" inputmode="numeric" value="25"></label><label>Activation<input id="pe" inputmode="numeric" value="22"></label></div><p>Ce sont les broches câblées sur la carte, pas celles du programme.</p>
-<div class="row"><button id="go" disabled>Compiler et jouer</button><button id="stop" disabled>Arrêter</button></div></section>
-<section><p id="say" role="status">Téléchargement…</p><div id="out" hidden><h2>Vitesse du moteur (rad/s)</h2><svg id="s"></svg><h2>PWM de la phase A (0 à 1)</h2><svg id="d"></svg><h2>Messages</h2><pre id="log"></pre></div><h2>Durées mesurées</h2><pre id="tm">…</pre></section></main>
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Teste ton programme</title>
+<meta name="claude:search" content="Simulateur simplifié de SimpleFOC. On colle un programme Arduino, la page le compile dans le navigateur, le joue sur une carte et un moteur simulés, montre le moteur tourner avec ses PWM et ses courants, et explique ce qui ne va pas. Un lien permet de partager le programme.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1020);--ink:light-dark(#10162b,#edf0fa);--soft:light-dark(#eef1fb,#171e38);--line:light-dark(#8d98bd,#5c6896);--go:light-dark(#1b43d6,#8ea6ff);--ongo:light-dark(#fff,#0b1020);--bad:light-dark(#a8121f,#ff969d);--ok:light-dark(#0b6b4a,#6fe0b4);
+--sea:#0b1433;--seaink:#eef2ff;--sea2:#26335f;--a:#56b4e9;--b:#f0a71f;--c:#e58bbf}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:8px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;font-weight:800;line-height:1.08;margin:0;text-wrap:balance}h1{font-size:32px}h2{font-size:24px}p{margin:0}
+.page{display:grid;grid-template-columns:minmax(0,1fr)}section{padding:20px 16px}
+#edit{display:grid;gap:12px;align-content:start}#stage{background:var(--sea);color:var(--seaink);display:grid;gap:16px;align-content:start}
+@media(min-width:900px){.page{grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:100vh}section{padding:28px 32px}textarea{height:52vh!important}}
+label{display:grid;gap:2px;font-size:14px}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.row>label{flex:1 1 130px}
+textarea,select,input{font:inherit;font-size:16px;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:44px;width:100%}
+#ino{height:340px;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto;resize:vertical}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid var(--go);background:transparent;color:var(--go);cursor:pointer}
+button.main{background:var(--go);color:var(--ongo)}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+#stage button{color:var(--seaink);border-color:#8ea6ff}#stage :focus-visible{outline-color:#8ea6ff}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}summary::before{content:'▸';margin-inline-end:8px}details[open]>summary::before{content:'▾'}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;margin:10px 0}.small{font-size:14px}
+#say{display:grid;gap:14px}.msg h2{color:#fff}.msg.bad h2{color:#ffb3b8}.msg.ok h2{color:#8df0c8}.msg p{max-width:62ch;margin-top:4px}.msg button{margin-top:10px}.msg.note h2{font-size:18px}
+progress{width:100%;height:10px;accent-color:#8ea6ff}
+#play{display:grid;gap:12px}.view{display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,150px);gap:16px;align-items:center}.mot{width:100%;max-height:min(56vh,440px);display:block}
+.pwm{display:grid;gap:12px;font-variant-numeric:tabular-nums;font-size:14px}.bar{height:12px;background:var(--sea2);border-radius:3px;overflow:hidden;margin:3px 0}.bar i{display:block;height:100%;width:0}
+#lamp{display:flex;gap:8px;align-items:center}#lamp i{width:12px;height:12px;border-radius:50%;background:#56618c;flex:none}#lamp.on i{background:#8df0c8}
+#num{font:800 32px/1 "Red Hat Display",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.ctl input{flex:1 1 180px;min-height:44px;padding:0;accent-color:#8ea6ff;background:none;border:0}.ctl select{width:auto;background:var(--sea2);border-color:#8ea6ff}#when{font-variant-numeric:tabular-nums;min-width:150px}
+#stage svg.cv{width:100%;height:120px;display:block;background:#101b42;cursor:pointer}.cap{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin:12px 0 4px}.cap b{font-weight:600}
+pre{background:#101b42;border-radius:6px;padding:10px;margin:0;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto}
+#got{background:var(--soft);padding:10px 12px;border-radius:6px}[hidden]{display:none!important}
+</style></head><body>
+<div class="page">
+<section id="edit"><h1>Teste ton programme</h1><p>Colle ton programme SimpleFOC. La page le joue sur une carte et un moteur simulés, puis t’explique ce qui se passe. Rien n’est envoyé.</p>
+<p id="got" hidden></p>
+<label>Exemple<select id="ex"><option value="">Mon programme</option></select></label>
+<textarea id="ino" aria-label="Programme" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+<div class="row"><label>Carte<select id="board"><option value="esp32">ESP32</option><option value="gen">Autre carte (générique)</option></select></label><label>SimpleFOC<select id="lib"><option value="240">2.4.0 (master)</option><option value="dev">dev (2.4.1)</option></select></label><label>Moteur<select id="motor"></select></label></div>
+<div class="row"><button class="main" id="go">Jouer</button><button id="stop" disabled>Arrêter</button><button id="share">Copier le lien</button></div>
+<p class="small" id="shared" role="status"></p>
+<details id="wires"><summary>Câblage et essai</summary><p class="small">Laisse vide pour prendre ce que dit le programme. Écris ici ce qui est vraiment branché si tu veux vérifier les broches.</p>
+<div class="fields" id="fields"></div><button id="mks">Carte MKS DualFOC 3.2, moteur 0</button>
+<label style="margin-top:12px">Commandes série, une par ligne : secondes, puis texte<textarea id="commands" rows="2" placeholder="0.5 T5" spellcheck="false" autocapitalize="off"></textarea></label></details>
+<details><summary>Ouvrir un lien reçu</summary><label>Lien<input id="link" autocomplete="off"></label></details>
+</section>
+<section id="stage"><div id="say" role="status"><div class="msg"><h2>Appuie sur Jouer</h2><p id="first">La première fois, la page télécharge son compilateur. Elle le garde ensuite dans ton navigateur.</p></div></div>
+<progress id="bar" max="1" value="0" hidden></progress>
+<div id="play"><div class="view"><svg id="motor_" class="mot" viewBox="0 0 300 300" role="img" aria-label="Le moteur vu de face"></svg>
+<div class="pwm"><div><div id="num">0</div>tours par minute</div><div id="lamp"><i></i><span>Étage coupé</span></div><div id="bars"></div></div></div>
+<div class="ctl"><button id="pp_" disabled>Lecture</button><select id="rate" aria-label="Vitesse de lecture"><option value="1">Temps réel</option><option value=".2">5 fois plus lent</option><option value=".05">20 fois plus lent</option></select><input type="range" id="pos" min="0" max="1" step="any" value="0" aria-label="Instant" disabled><span id="when"></span></div></div>
+<details id="curves"><summary>Courbes</summary><div class="cap"><b>Vitesse (rad/s)</b></div><svg class="cv" id="cw"></svg><div class="cap"><b>PWM (0 à 1)</b><span style="color:var(--a)">phase A</span><span style="color:var(--b)">phase B</span><span style="color:var(--c)">phase C</span></div><svg class="cv" id="cd"></svg><div class="cap"><b>Courants (A)</b><span style="color:var(--a)">phase A</span><span style="color:var(--b)">phase B</span><span style="color:var(--c)">phase C</span></div><svg class="cv" id="ci"></svg></details>
+<details id="msgs" open hidden><summary id="logt">Messages série</summary><pre id="log"></pre></details></section>
+</div>
 <script type="module">
-const $ = i => document.getElementById(i), EX = [['old', 'Ancien exemple en boucle ouverte'], ['fixed', 'Le même, avec motor.loopFOC()'], ['wrong_en', 'Mauvaise broche d’activation'], ['no_init', 'driver.init() oublié'], ['input_only_pins', 'PWM sur des broches sans sortie'], ['typo', 'Faute de frappe']];
-$('ex').innerHTML = EX.map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
-const pick = async () => { $('ino').value = await (await fetch(`sk/${$('ex').value}.txt`)).text(); }; $('ex').onchange = pick; pick();
-const say = (t, bad) => { $('say').textContent = t; $('say').className = bad ? 'bad' : ''; }; let w, load = '', n = 0;
-const plot = (id, rows, k, lo, hi) => { const a = rows.map(r => r[k]), m = Math.min(lo, ...a), M = Math.max(hi, ...a), e = $(id), W = e.clientWidth; e.setAttribute('viewBox', `0 0 ${W} 130`);
-  e.innerHTML = `<polyline fill="none" stroke="var(--a)" stroke-width="2" points="${a.map((y, i) => (i / a.length * W).toFixed(1) + ',' + (122 - (y - m) / (M - m) * 112).toFixed(1)).join(' ')}"/>`; };
-function start() { w = new Worker('worker.mjs', { type: 'module' }); w.onerror = e => say('Erreur : ' + (e.message || 'le navigateur a refusé le calcul'), 1);
+import { readSketch, wiring } from './sketch.mjs'; import { explain } from './explain.mjs'; import { MOTORS, motorCfg } from './motors.mjs'; import { pack, unpack } from './share.mjs';
+const HOME = '';  // address of this page for the links, when the page cannot know it
+const $ = i => document.getElementById(i), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), sec = x => x.toFixed(2).replace('.', ',') + ' s';
+const EX = [['fixed', 'Tourner sans capteur'], ['follow', 'Aller et revenir avec un capteur AS5600'], ['old', 'Panne : rien ne tourne, aucun message'], ['wrong_en', 'Panne : la PWM sort, le moteur reste arrêté', { pin_en: 22 }], ['no_init', 'Panne : le moteur refuse de démarrer'], ['no_sensor', 'Panne : capteur branché ailleurs', { pin_sda: 19, pin_scl: 18 }]];
+const F = [['pin_a', 'PWM A'], ['pin_b', 'PWM B'], ['pin_c', 'PWM C'], ['pin_en', 'Activation'], ['pin_sda', 'SDA'], ['pin_scl', 'SCL'], ['pp', 'Paires de pôles'], ['vbus', 'Alimentation (V)'], ['tsim', 'Durée (s)']];
+$('ex').innerHTML += EX.map(([k, t]) => `<option value="${k}">${t}</option>`).join(''); $('motor').innerHTML = Object.entries(MOTORS).map(([k, m]) => `<option value="${k}">${m.name}</option>`).join('');
+$('fields').innerHTML = F.map(([k, t]) => `<label>${t}<input id="f_${k}" inputmode="decimal" autocomplete="off"></label>`).join('');
+$('bars').innerHTML = ['a', 'b', 'c'].map(k => `<div><span>PWM ${k.toUpperCase()} <span id="t${k}">0 %</span></span><div class="bar"><i id="b${k}" style="background:var(--${k})"></i></div><span id="i${k}">0,0 A</span></div>`).join('');
+// ---- the state of the form, kept in the browser
+const fields = () => Object.fromEntries(F.map(([k]) => [k, parseFloat($('f_' + k).value.replace(',', '.'))]).filter(([, v]) => Number.isFinite(v)));
+const state = () => ({ ino: $('ino').value, board: $('board').value, lib: $('lib').value, motor: $('motor').value, fields: { ...fields(), ...($('commands').value.trim() ? { commands: $('commands').value } : {}) } });
+const keep = () => { try { localStorage.setItem('sketch', JSON.stringify(state())); } catch { } };
+function hints() { const s = state(), w = wiring(readSketch(s.ino, s.board), s.board).w, m = MOTORS[s.motor], d = { pp: m.pp, vbus: m.vbus, tsim: 4, ...w }, i2c = 'i2c_chip' in w;
+  for (const [k] of F) { const e = $('f_' + k); e.placeholder = d[k] ?? '–'; if (/sda|scl/.test(k)) e.parentElement.hidden = !i2c; } }
+function put(s) { $('ino').value = s.ino; for (const k of ['board', 'lib', 'motor']) if ([...$(k).options].some(o => o.value === s[k])) $(k).value = s[k]; const f = s.fields || {};
+  for (const [k] of F) $('f_' + k).value = Number.isFinite(+f[k]) && f[k] !== '' && f[k] != null ? +f[k] : ''; $('commands').value = typeof f.commands === 'string' ? f.commands : ''; $('wires').open = Object.keys(f).length > 0; hints(); keep(); }
+const example = async k => { const e = EX.find(x => x[0] === k); put({ ...state(), ino: await (await fetch(`sk/${k}.txt`)).text(), motor: 'gimbal', fields: e[2] || {} }); $('ex').value = k; $('got').hidden = true; };
+$('ex').onchange = () => $('ex').value && example($('ex').value);
+let ht; $('edit').addEventListener('input', e => { if (e.target.id === 'ino') $('ex').value = ''; if (e.target.id !== 'link') { clearTimeout(ht); ht = setTimeout(() => { hints(); keep(); }, 300); } });
+$('mks').onclick = () => { const v = { pin_a: 32, pin_b: 33, pin_c: 25, pin_en: 22 }; for (const k in v) $('f_' + k).value = v[k]; keep(); };
+// ---- links
+const open_ = s => { if (!s) return false; put(s); $('ex').value = ''; $('got').hidden = false; $('got').textContent = 'Programme reçu par un lien. Lis-le, puis appuie sur Jouer.'; return true; };
+$('share').onclick = async () => { const s = state(), url = (HOME || location.href.split('#')[0]) + '#' + pack(s), n = url.length, secret = /pass(word)?|passwd|ssid|WiFi\s*\.\s*begin|token|api_?key/i.test(s.ino);
+  let t = 'Lien copié. '; try { await navigator.clipboard.writeText(url); } catch { t = ''; $('link').value = url; $('link').closest('details').open = true; $('link').select(); t = 'Copie le lien écrit plus bas. '; }
+  $('shared').textContent = t + (secret ? 'Attention, ton programme semble contenir un mot de passe ou un réseau : tous ceux qui ont le lien peuvent le lire.' : 'Tous ceux qui l’ont peuvent lire ton programme.') + (n > 2000 ? ` Il fait ${n} caractères, trop pour un message Discord (2000).` : ''); };
+$('link').oninput = () => { if (unpack($('link').value)) { open_(unpack($('link').value)); $('link').value = ''; $('ino').scrollIntoView({ block: 'center' }); } };
+// ---- the worker
+let w, busy = null, id = 0, total = 0, files = {}; const packName = s => s.board + '-' + s.lib;
+const say = (title, text = '', kind = '') => { $('say').innerHTML = `<div class="msg ${kind}"><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}</div>`; };
+const idle = () => { busy = null; $('go').disabled = false; $('stop').disabled = true; $('bar').hidden = true; };
+const size = p => Object.entries(files).filter(([k]) => k.startsWith('cc/') || k.startsWith(`boards/${p}/`)).reduce((s, [, v]) => s + v[1], 0);
+let base = 0, last = 0;
+function start() { w = new Worker('worker.mjs', { type: 'module' }); base = last = 0; w.onerror = e => { idle(); say('La page n’a pas pu démarrer le calcul', e.message || '', 'bad'); };
   w.onmessage = ({ data: { k, v } }) => {
-    if (k === 'bytes') { if (!load) say(`Téléchargement : ${(v / 1e6).toFixed(0)} sur 34 Mo`); }
-    else if (k === 'ready') { load = `téléchargement et préparation : ${(v / 1000).toFixed(1)} s`; $('tm').textContent = load; say('Prêt.'); $('go').disabled = false; }
-    else if (k === 'fail') say('Chargement impossible : ' + v, 1); else if (k === 'step') say(v);
-    else { $('go').disabled = false; $('stop').disabled = true; const T = v.T || {}; n++;
-      $('tm').textContent = `${$('tm').textContent}\nessai ${n} : compilation ${((T.compile || 0) / 1000).toFixed(1)} s, assemblage ${((T.link || 0) / 1000).toFixed(1)} s, simulation ${((T.run || 0) / 1000).toFixed(1)} s`;
-      if (v.err || v.crash && !v.v) { say(v.err ? 'Le programme ne compile pas.' : 'Le programme s’est arrêté.', 1); $('out').hidden = false; $('s').innerHTML = $('d').innerHTML = ''; $('log').textContent = v.err || v.crash; return; }
-      const r = v.v, turns = Math.abs(r.speed) > 0.2, pwm = r.dutySwing > 0.02; $('out').hidden = false; $('log').textContent = v.serial.trim();
-      say(turns ? `Le moteur tourne : ${r.speed} rad/s.` : !pwm ? 'Le moteur ne tourne pas : aucune PWM variable ne sort sur la phase A.' : !r.enabled ? 'Le moteur ne tourne pas : la PWM sort, mais l’étage de puissance n’est pas activé.' : 'Le moteur ne tourne pas.', !turns);
-      plot('s', v.rows, 1, 0, 1); plot('d', v.rows, 8, 0, 1); } }; }
-$('go').onclick = () => { $('go').disabled = true; $('stop').disabled = false; const p = i => +$(i).value; w.postMessage({ ino: $('ino').value, cfg: { pin_a: p('pa'), pin_b: p('pb'), pin_c: p('pc'), pin_en: p('pe') } }); };
-$('stop').onclick = () => { w.terminate(); $('stop').disabled = true; load = ''; say('Arrêté, rechargement…'); start(); };
-start();
+    if (k === 'bytes') { last = v; if (busy && !busy.ready) { $('bar').hidden = false; $('bar').max = busy.size; $('bar').value = v - base; say('Préparation…', `${Math.round((v - base) / 1e6)} sur ${Math.round(busy.size / 1e6)} Mo`); } return; }
+    if (k === 'ready') base = last; if (!busy || v.id !== busy.id) return;
+    if (k === 'ready') { busy.ready = 1; $('bar').hidden = true; } else if (k === 'step') say(v.text);
+    else if (k === 'fail') { idle(); say('Ça n’a pas marché', v.text, 'bad'); } else { const b = busy; idle(); done(b, v); } }; }
+function commandsOf(t) { return t.split('\n').map(x => /^\s*@?([\d.,]+)\s+(.+?)\s*$/.exec(x)).filter(Boolean).map(m => [parseFloat(m[1].replace(',', '.')), m[2]]); }
+function play(s = state()) { const sk = readSketch(s.ino, s.board), { w: wire, what } = wiring(sk, s.board), { commands: text, ...fixed } = s.fields, all = { ...wire, ...fixed }, commands = commandsOf(text || '');
+  if ('pin_sda' in fixed !== 'pin_scl' in fixed) { delete all.pin_sda; delete all.pin_scl; }
+  halt(); $('go').disabled = true; $('stop').disabled = false; busy = { id: ++id, s, sk, what, wire: all, fixed, commands, size: size(packName(s)) }; say('Préparation…');
+  w.postMessage({ id, pack: packName(s), ino: s.ino, cfg: { tsim: 4, ...motorCfg(s.motor), ...all, tsim: Math.min(20, Math.max(.5, all.tsim || 4)) }, commands });
+  if (innerWidth < 900) $('stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+$('go').onclick = () => { $('got').hidden = true; keep(); play(); };
+$('stop').onclick = () => { w.terminate(); idle(); say('Arrêté'); start(); };
+function done(b, v) { const list = explain({ ino: b.s.ino, sk: b.sk, what: b.what, wire: b.wire, fixed: b.fixed, err: v.err, r: v.r, board: b.s.board, commands: b.commands, motor: MOTORS[b.s.motor] });
+  $('say').innerHTML = list.map((m, i) => `<div class="msg ${m.kind}"><h2>${esc(m.title)}</h2><p>${esc(m.text)}</p>${m.fix ? `<button data-i="${i}">${esc(m.fix.label)}</button>` : ''}</div>`).join('');
+  $('say').querySelectorAll('button').forEach(e => e.onclick = () => { const f = list[+e.dataset.i].fix; if (f.ino) { $('ino').value = f.ino; $('ex').value = ''; } else $('commands').value = f.command; keep(); hints(); play(); });
+  $('msgs').hidden = false; $('logt').textContent = v.err ? 'Message du compilateur' : 'Messages série'; $('log').textContent = v.err ? v.err.replace(/^\/?sketch\.ino/gm, 'ligne') : v.r.serial.replace(/\n?\[sim\] setup\(\) returned at ([\d.]+) s\n?/, '\n(fin de setup, $1 s)\n').replace(/\n\[sim ([\d.]+) s\] > /g, '\n($1 s après setup) envoyé : ').trim() || 'Aucun message.';
+  if (v.r) show(v.r, b.wire.pp || MOTORS[b.s.motor].pp); else show(null, b.wire.pp || 7); }
+// ---- the motor: outer rotor with its magnets, 12 teeth for 14 poles, each tooth lit by the current of its phase (drawing of the web simulator)
+const C = 150, TW = 2 * Math.PI, P = (r, a) => [(C + r * Math.cos(a)).toFixed(1), (C - r * Math.sin(a)).toFixed(1)], poly = p => 'M' + p.map(x => x.join(' ')).join('L') + 'Z';
+let teeth = [], R = null, T = 0, going = false, prev = 0, drawn = 0;
+function build(pp) { if (drawn === pp) return; drawn = pp; const M = 2 * pp, mp = TW / M, n = Math.max(3, 3 * Math.round(2 * pp * .9 / 3)), tp = TW / n, k = Math.min(2, 360 / n / 13.33) * Math.PI / 180; teeth = []; let h = '';
+  for (let j = 0; j < n; j++) { const a = j * tp, e = pp * a; let ph = 0, best = -1; [0, 2, 1].forEach((x, q) => { const c = Math.abs(Math.cos(e - x * TW / 3)); if (c > best + 1e-9) { best = c; ph = q; } }); teeth.push(ph);
+    h += `<path id="w${j}" d="${poly([P(101, a - .465 * tp), P(101, a + .465 * tp), P(73, a + .465 * tp), P(73, a - .465 * tp)])}" fill="var(--${'abc'[ph]})" fill-opacity=".2"/>`;
+    h += `<path fill="#aeb8d8" d="${poly([P(109, a - .45 * tp), P(109, a + .45 * tp), P(103, a + .45 * tp), P(101, a + 1.9 * k), P(70, a + 2.4 * k), P(70, a - 2.4 * k), P(101, a - 1.9 * k), P(103, a - .45 * tp)])}"/>`; }
+  let m = ''; for (let j = 0; j < M; j++) { const a = j * mp; m += `<path d="M${P(121, a - .44 * mp).join(' ')}A121 121 0 0 0 ${P(121, a + .44 * mp).join(' ')}L${P(112, a + .44 * mp).join(' ')}A112 112 0 0 1 ${P(112, a - .44 * mp).join(' ')}Z" fill="${j % 2 ? '#dfe5fb' : '#d8475a'}"/>`; }
+  $('motor_').innerHTML = `<g id="rot"><circle cx="150" cy="150" r="131" fill="none" stroke="#56618c" stroke-width="18"/><path d="${poly([P(139, 1.5), P(139, 1.64), P(124, 1.57)])}" fill="#fff"/>${m}</g><circle cx="150" cy="150" r="66" fill="none" stroke="#7f8ab4" stroke-width="10"/>${h}<circle cx="150" cy="150" r="14" fill="#7f8ab4"/>`; }
+const n1 = x => x.toFixed(1).replace('.', ',').replace(/^-0,0$/, '0,0');
+let slow = 0;
+function draw(now = 0) { if (!R) return; const c = R.c, x = Math.max(0, Math.min(R.n - 1.001, T * R.hz)), i = Math.floor(x), f = x - i, at = k => c[k][i] + (c[k][i + 1] - c[k][i]) * f;
+  $('rot').setAttribute('transform', `rotate(${(-at('angle') * 360 / TW).toFixed(2)} 150 150)`); const I = [at('ia'), at('ib'), at('ic')]; teeth.forEach((p, j) => $('w' + j).setAttribute('fill-opacity', (.15 + .85 * Math.min(1, Math.abs(I[p]) / R.peak)).toFixed(2)));
+  ['da', 'db', 'dc'].forEach((k, j) => $('b' + 'abc'[j]).style.width = (at(k) * 100).toFixed(1) + '%');
+  if (going && now - slow < 120) return; slow = now;  // figures that can be read
+  ['da', 'db', 'dc'].forEach((k, j) => { $('t' + 'abc'[j]).textContent = Math.round(at(k) * 100) + ' %'; $('i' + 'abc'[j]).textContent = n1(I[j]) + ' A'; });
+  const a = Math.max(0, i - 50), b = Math.min(R.n - 1, i + 50); let s = 0; for (let j = a; j <= b; j++) s += c.w[j]; $('num').textContent = Math.round(s / (b - a + 1) * 60 / TW).toString().replace(/^-0$/, '0').replace('-', '−');
+  const on = c.en[i] > 0; $('lamp').className = on ? 'on' : ''; $('lamp').lastElementChild.textContent = on ? 'Étage activé' : 'Étage coupé';
+  $('pos').value = T; $('when').textContent = `${sec(T)}${R.setup >= 0 && T < R.setup ? ', démarrage' : ''}`; document.querySelectorAll('.cur').forEach(e => { const p = T / R.len * e.parentElement.viewBox.baseVal.width; e.setAttribute('x1', p); e.setAttribute('x2', p); }); }
+function halt() { going = false; $('pp_').textContent = 'Lecture'; }
+function tick(now) { if (!going) return; T += Math.min(.1, (now - prev) / 1000) * +$('rate').value; prev = now; if (T >= R.len) { T = R.len; halt(); draw(); return; } draw(now); requestAnimationFrame(tick); }
+const run = () => { if (!R) return; if (T >= R.len - .01) T = 0; going = true; $('pp_').textContent = 'Pause'; prev = performance.now(); requestAnimationFrame(tick); };
+$('pp_').onclick = () => going ? (halt(), draw()) : run(); $('pos').oninput = () => { halt(); T = +$('pos').value; draw(); };
+function show(r, pp) { build(pp); $('pp_').disabled = $('pos').disabled = !r; R = null; if (!r || r.n < 3) { $('pp_').disabled = $('pos').disabled = true; plots(); return; }
+  const c = r.c, len = c.t[r.n - 1], peak = Math.max(.3, ['ia', 'ib', 'ic'].reduce((m, k) => c[k].reduce((a, x) => Math.max(a, Math.abs(x)), m), 0)); R = { ...r, len, hz: (r.n - 1) / (len - c.t[0]), peak }; $('pos').max = len;
+  T = Math.max(0, r.setup < 0 ? 0 : r.setup - .5); plots(); draw(); if (matchMedia('(prefers-reduced-motion: reduce)').matches) halt(); else run(); }
+function plots() { for (const [id, ks, lo, hi] of [['cw', ['w'], 0, 1], ['cd', ['da', 'db', 'dc'], 0, 1], ['ci', ['ia', 'ib', 'ic'], -.1, .1]]) { const e = $(id), W = e.clientWidth || 300; e.setAttribute('viewBox', `0 0 ${W} 120`); if (!R) { e.innerHTML = ''; continue; }
+  let m = lo, M = hi; for (const k of ks) for (const x of R.c[k]) { if (x < m) m = x; if (x > M) M = x; } const y = v => (112 - (v - m) / (M - m) * 104).toFixed(1), st = R.n / W; let h = `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#56618c"/>`;
+  ks.forEach((k, q) => { let d = ''; for (let p = 0; p < W; p++) { let a = 1e9, b = -1e9; for (let i = Math.floor(p * st); i < Math.max(Math.floor(p * st) + 1, (p + 1) * st) && i < R.n; i++) { const v = R.c[k][i]; if (v < a) a = v; if (v > b) b = v; } if (b > -1e9) d += `${p},${y(a)} ${p},${y(b)} `; } h += `<polyline fill="none" stroke="${id === 'cw' ? '#eef2ff' : `var(--${'abc'[q]})`}" stroke-width="1.5" points="${d}"/>`; });
+  e.innerHTML = h + `<line class="cur" y1="0" y2="120" stroke="#fff"/><text x="6" y="14" font-size="13" fill="#eef2ff">${n1(M)}</text><text x="6" y="116" font-size="13" fill="#eef2ff">${n1(m)}</text>`; } draw(); }
+for (const i of ['cw', 'cd', 'ci']) $(i).onclick = e => { if (!R) return; const b = e.currentTarget.getBoundingClientRect(); halt(); T = (e.clientX - b.left) / b.width * R.len; draw(); };
+$('curves').ontoggle = plots; addEventListener('resize', plots);
+// ---- start
+build(7); start(); addEventListener('hashchange', () => open_(unpack(location.hash)));
+let draft = null; try { draft = JSON.parse(localStorage.getItem('sketch')); } catch { }
+if (!open_(unpack(location.hash))) { if (draft && typeof draft.ino === 'string' && draft.ino.trim()) put(draft); else await example('fixed'); }
+files = await (await fetch('files.json')).json(); $('first').textContent = `La première fois, la page télécharge environ ${Math.round(size(packName(state())) / 1e6)} Mo. Elle les garde ensuite dans ton navigateur.`;
+try { if ((await (await caches.open('simplefoc-page')).keys()).length > 4) { $('first').textContent = 'Le compilateur est déjà dans ton navigateur.'; w.postMessage({ id: 0, pack: packName(state()) }); } } catch { }
 </script></body></html>

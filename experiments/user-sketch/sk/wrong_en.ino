@@ -1,7 +1,6 @@
 #include <SimpleFOC.h>
-// open loop as in the examples written before SimpleFOC 2.4.0, pins of one motor of an MKS DualFOC
 BLDCMotor motor = BLDCMotor(7);
-BLDCDriver3PWM driver = BLDCDriver3PWM(32, 33, 25, 22);
+BLDCDriver3PWM driver = BLDCDriver3PWM(32, 33, 25, 12);
 void setup() {
   Serial.begin(115200);
   SimpleFOCDebug::enable(&Serial);

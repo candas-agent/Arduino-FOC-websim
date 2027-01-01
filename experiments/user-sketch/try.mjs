@@ -1,11 +1,15 @@
-// node try.mjs <out dir> [<sketch>,...]: the sketches of web/sk in Node, with the code of the page
-import fs from 'fs'; import * as clang from '@yowasp/clang'; import { build, play, CFG, verdict } from './web/engine.mjs';
+// node try.mjs <pack> [<sketch file or name of sk/>,...] [key=value or "0.5 T2",...]: sketches in Node with the code of the page, and what the page says of them
+import fs from 'fs'; import * as clang from '@yowasp/clang'; import { build, play, CFG, result } from './web/engine.mjs'; import { readSketch, wiring } from './web/sketch.mjs'; import { explain } from './web/explain.mjs'; import { MOTORS, motorCfg } from './web/motors.mjs';
 console.warn = () => {}; const log = console.log; console.log = () => {};  // the WASI shim talks a lot
-const d = process.argv[2], j = f => JSON.parse(fs.readFileSync(d + '/' + f)), b = f => new Uint8Array(fs.readFileSync(d + '/' + f));
-const pack = { headers: j('headers.json'), flags: j('flags.json'), lib: b('sim.a'), pch: b('all.pch') };
-for (const s of (process.argv[3] || 'old,fixed,wrong_en,no_init,input_only_pins,typo').split(',')) {
-  const x = await build(clang, pack, fs.readFileSync(new URL(`web/sk/${s}.ino`, import.meta.url), 'utf8')); log('=====', s, JSON.stringify(x.T), x.wasm?.length);
-  if (!x.wasm) { log(x.err.slice(0, 1500)); continue; }
-  const r = await play(x.wasm, CFG()); log(r.ms + ' ms', r.err.slice(0, 800));
-  if (r.files['info.txt']) log(r.files['serial.log'].trim(), '\n', JSON.stringify(verdict(r)), r.files['events.csv'].split('\n').slice(1).join('\n'));
+const [d, list, ...more] = process.argv.slice(2), j = f => JSON.parse(fs.readFileSync(d + '/' + f)), b = f => new Uint8Array(fs.readFileSync(d + '/' + f)), board = /esp32/.test(d) ? 'esp32' : 'generic';
+const pack = { headers: j('headers.json'), flags: j('flags.json'), lib: b('sim.a'), pch: b('all.pch') }, over = Object.fromEntries(more.filter(x => x.includes('=')).map(x => x.split('='))), commands = more.filter(x => !x.includes('=')).map(x => { const i = x.indexOf(' '); return [+x.slice(0, i), x.slice(i + 1)]; });
+const motor = over.motor || 'gimbal'; delete over.motor;
+const raw = process.env.V;
+for (const s of (list || fs.readdirSync(new URL('sk', import.meta.url)).map(x => x.slice(0, -4)).join()).split(',')) {
+  const ino = fs.readFileSync(s.endsWith('.ino') ? s : new URL(`sk/${s}.ino`, import.meta.url), 'utf8'), sk = readSketch(ino, board), w = wiring(sk, board), wire = { ...w.w, ...over }, t0 = Date.now();
+  const x = await build(clang, pack, ino); log('=====', s.split('/').pop(), JSON.stringify(wire));
+  const r = x.wasm ? result(await play(x.wasm, CFG({ ...motorCfg(motor), ...wire }, commands))) : null;
+  for (const m of explain({ ino, sk, what: w.what, wire, fixed: over, err: x.err, r, board, commands, motor: MOTORS[motor] })) log(`[${m.kind}] ${m.title} — ${m.text}`);
+  if (raw && x.err) log(x.err.slice(0, 1200));
+  if (r) log(`${Date.now() - t0} ms, setup ${r.setup} s, exit ${r.exit}, ${r.events}`, r.crash.slice(0, 400), process.env.V ? r.serial : '');
 }
