@@ -1,0 +1,15 @@
+<!doctype html><meta charset=utf-8><title>t</title><script type=module>
+import * as E from './engine.mjs';
+window.go = async (lib, sk, opt) => {
+  const R = {}, t = () => performance.now(); let t0 = t();
+  window.C ??= await import('./cc/bundle.js');
+  const [h, a, s, pch] = await Promise.all([fetch(lib + '/headers.json').then(r => r.json()), fetch(lib + '/sim.a').then(r => r.arrayBuffer()), fetch('sk/' + sk + '.ino').then(r => r.text()), fetch(lib + '/all.pch').then(r => r.arrayBuffer())]);
+  R.load = Math.round(t() - t0); 
+  const clang = { runClang: (args, f, o) => C.runClang(args, f, { ...o, fetchProgress: () => {} }) };
+  // everything downloaded and the compiler compiled by the browser before the first sketch
+  t0 = t(); await (async () => C.runClang(null))().catch(e => R.p = String(e)); R.prepare = Math.round(t() - t0);
+  const b = await E.build(clang, { headers: h, lib: new Uint8Array(a), pch: new Uint8Array(pch) }, s, opt); Object.assign(R, b.T); R.err = b.err.slice(0, 600);
+  if (b.wasm) { const r = await E.play(b.wasm, E.CFG()); R.run = r.ms; R.v = E.verdict(r); }
+  return R; };
+window.ready = 1;
+</script>

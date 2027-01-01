@@ -1,0 +1,6 @@
+node_modules/
+out/
+web/cc/
+web/shim/
+web/v-*/
+package-lock.json

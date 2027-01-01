@@ -1,0 +1,28 @@
+# Trial (experiments/user-sketch): a user's sketch compiled by Clang in WebAssembly, on the generic board and on the simulated ESP32.
+# The result is committed to the branch. Not for dev or main.
+name: user-sketch-trial
+on:
+  push:
+    branches: [claude/project-thread-k3zbfc]
+    paths: ['experiments/user-sketch/**', '.github/workflows/user-sketch-trial.yml']
+permissions:
+  contents: write
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: candas-agent/Arduino-FOC-sim, ref: 238691d44e2d661f18174efddf2bf41693479c56, path: _sim }
+      - uses: actions/checkout@v4
+        with: { repository: simplefoc/Arduino-FOC, ref: b3d8f3931342ae68a980d0140e24b9048eba098b, path: _lib }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          cd experiments/user-sketch && npm i --no-audit --no-fund
+          IDF=$(cd ../../_sim/suite && python3 -c "import esp32core,os; os.makedirs('/tmp/idf', exist_ok=True); print(esp32core.fetch('/tmp/idf'))")
+          (node build.mjs ../../_lib ../../_sim out/v-esp32 $IDF && ls -l out/v-esp32 && gzip -9kf out/v-esp32/*.* && ls -l out/v-esp32/*.gz && node try.mjs out/v-esp32) 2>&1 | grep -v fetched > esp32.log || true
+          head -c 60000 esp32.log
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add esp32.log && git commit -qm "Trial log [skip ci]" && git push || true
