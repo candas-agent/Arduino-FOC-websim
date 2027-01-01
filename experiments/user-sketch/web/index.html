@@ -1,15 +1,37 @@
-<!doctype html><meta charset=utf-8><title>t</title><script type=module>
-import * as E from './engine.mjs';
-window.go = async (lib, sk, opt) => {
-  const R = {}, t = () => performance.now(); let t0 = t();
-  window.C ??= await import('./cc/bundle.js');
-  const [h, a, s, pch] = await Promise.all([fetch(lib + '/headers.json').then(r => r.json()), fetch(lib + '/sim.a').then(r => r.arrayBuffer()), fetch('sk/' + sk + '.ino').then(r => r.text()), fetch(lib + '/all.pch').then(r => r.arrayBuffer())]);
-  R.load = Math.round(t() - t0); 
-  const clang = { runClang: (args, f, o) => C.runClang(args, f, { ...o, fetchProgress: () => {} }) };
-  // everything downloaded and the compiler compiled by the browser before the first sketch
-  t0 = t(); await (async () => C.runClang(null))().catch(e => R.p = String(e)); R.prepare = Math.round(t() - t0);
-  const b = await E.build(clang, { headers: h, lib: new Uint8Array(a), pch: new Uint8Array(pch) }, s, opt); Object.assign(R, b.T); R.err = b.err.slice(0, 600);
-  if (b.wasm) { const r = await E.play(b.wasm, E.CFG()); R.run = r.ms; R.v = E.verdict(r); }
-  return R; };
-window.ready = 1;
-</script>
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Essai : compiler un programme SimpleFOC dans la page</title>
+<meta name="claude:search" content="Page d'essai. On colle un programme Arduino SimpleFOC, il est compilé dans le navigateur par Clang, puis joué sur un ESP32 et un moteur simulés. La page montre le message série, la vitesse du moteur, la PWM et les durées mesurées.">
+<style>:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0e16,#eef1fa);--z:light-dark(#eef2ff,#151b31);--a:light-dark(#1240e0,#8aa4ff);--bad:light-dark(#b3131f,#ff8b93)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}header{background:#1240e0;color:#fff;padding:16px}h1{font-size:24px;line-height:1.15;margin:0 0 4px}header p{margin:0}
+main{max-width:1240px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+textarea{width:100%;height:420px;font:13px/1.45 ui-monospace,monospace;background:var(--z);color:inherit;border:1px solid var(--a);padding:10px;white-space:pre}
+select,input,button{font:inherit;min-height:44px;padding:6px 10px;border:1px solid var(--a);background:var(--bg);color:inherit}button{background:#1240e0;color:#fff;font-weight:600;cursor:pointer}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--a);outline-offset:2px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:8px 0}.row label{display:grid;font-size:14px}.row input{width:70px}
+#say{font-size:20px;font-weight:600;margin:0}#say.bad{color:var(--bad)}pre{background:var(--z);padding:10px;margin:0;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto}svg{width:100%;height:130px;background:var(--z);display:block}h2{font-size:17px;margin:14px 0 6px}</style></head><body>
+<header><h1>Compiler un programme SimpleFOC dans la page</h1><p>Essai. SimpleFOC 2.4.0, ESP32 simulé, petit moteur de nacelle 12 V. Environ 34 Mo à télécharger, rien n'est envoyé.</p></header>
+<main><section><div class="row"><label>Exemple<select id="ex"></select></label></div><textarea id="ino" aria-label="Programme" spellcheck="false"></textarea>
+<div class="row"><label>PWM A<input id="pa" inputmode="numeric" value="32"></label><label>PWM B<input id="pb" inputmode="numeric" value="33"></label><label>PWM C<input id="pc" inputmode="numeric" value="25"></label><label>Activation<input id="pe" inputmode="numeric" value="22"></label></div><p>Ce sont les broches câblées sur la carte, pas celles du programme.</p>
+<div class="row"><button id="go" disabled>Compiler et jouer</button><button id="stop" disabled>Arrêter</button></div></section>
+<section><p id="say" role="status">Téléchargement…</p><div id="out" hidden><h2>Vitesse du moteur (rad/s)</h2><svg id="s"></svg><h2>PWM de la phase A (0 à 1)</h2><svg id="d"></svg><h2>Messages</h2><pre id="log"></pre></div><h2>Durées mesurées</h2><pre id="tm">…</pre></section></main>
+<script type="module">
+const $ = i => document.getElementById(i), EX = [['old', 'Ancien exemple en boucle ouverte'], ['fixed', 'Le même, avec motor.loopFOC()'], ['wrong_en', 'Mauvaise broche d’activation'], ['no_init', 'driver.init() oublié'], ['input_only_pins', 'PWM sur des broches sans sortie'], ['typo', 'Faute de frappe']];
+$('ex').innerHTML = EX.map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
+const pick = async () => { $('ino').value = await (await fetch(`sk/${$('ex').value}.txt`)).text(); }; $('ex').onchange = pick; pick();
+const say = (t, bad) => { $('say').textContent = t; $('say').className = bad ? 'bad' : ''; }; let w, load = '', n = 0;
+const plot = (id, rows, k, lo, hi) => { const a = rows.map(r => r[k]), m = Math.min(lo, ...a), M = Math.max(hi, ...a), e = $(id), W = e.clientWidth; e.setAttribute('viewBox', `0 0 ${W} 130`);
+  e.innerHTML = `<polyline fill="none" stroke="var(--a)" stroke-width="2" points="${a.map((y, i) => (i / a.length * W).toFixed(1) + ',' + (122 - (y - m) / (M - m) * 112).toFixed(1)).join(' ')}"/>`; };
+function start() { w = new Worker('worker.mjs', { type: 'module' }); w.onerror = e => say('Erreur : ' + (e.message || 'le navigateur a refusé le calcul'), 1);
+  w.onmessage = ({ data: { k, v } }) => {
+    if (k === 'bytes') { if (!load) say(`Téléchargement : ${(v / 1e6).toFixed(0)} sur 34 Mo`); }
+    else if (k === 'ready') { load = `téléchargement et préparation : ${(v / 1000).toFixed(1)} s`; $('tm').textContent = load; say('Prêt.'); $('go').disabled = false; }
+    else if (k === 'fail') say('Chargement impossible : ' + v, 1); else if (k === 'step') say(v);
+    else { $('go').disabled = false; $('stop').disabled = true; const T = v.T || {}; n++;
+      $('tm').textContent = `${$('tm').textContent}\nessai ${n} : compilation ${((T.compile || 0) / 1000).toFixed(1)} s, assemblage ${((T.link || 0) / 1000).toFixed(1)} s, simulation ${((T.run || 0) / 1000).toFixed(1)} s`;
+      if (v.err || v.crash && !v.v) { say(v.err ? 'Le programme ne compile pas.' : 'Le programme s’est arrêté.', 1); $('out').hidden = false; $('s').innerHTML = $('d').innerHTML = ''; $('log').textContent = v.err || v.crash; return; }
+      const r = v.v, turns = Math.abs(r.speed) > 0.2, pwm = r.dutySwing > 0.02; $('out').hidden = false; $('log').textContent = v.serial.trim();
+      say(turns ? `Le moteur tourne : ${r.speed} rad/s.` : !pwm ? 'Le moteur ne tourne pas : aucune PWM variable ne sort sur la phase A.' : !r.enabled ? 'Le moteur ne tourne pas : la PWM sort, mais l’étage de puissance n’est pas activé.' : 'Le moteur ne tourne pas.', !turns);
+      plot('s', v.rows, 1, 0, 1); plot('d', v.rows, 8, 0, 1); } }; }
+$('go').onclick = () => { $('go').disabled = true; $('stop').disabled = false; const p = i => +$(i).value; w.postMessage({ ino: $('ino').value, cfg: { pin_a: p('pa'), pin_b: p('pb'), pin_c: p('pc'), pin_en: p('pe') } }); };
+$('stop').onclick = () => { w.terminate(); $('stop').disabled = true; load = ''; say('Arrêté, rechargement…'); start(); };
+start();
+</script></body></html>
