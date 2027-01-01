@@ -25,4 +25,4 @@ jobs:
           (node build.mjs ../../_lib ../../_sim out/v-esp32 $IDF && ls -l out/v-esp32 && gzip -9kf out/v-esp32/*.* && ls -l out/v-esp32/*.gz && node try.mjs out/v-esp32) 2>&1 | grep -v fetched > esp32.log || true
           head -c 60000 esp32.log
           git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git add esp32.log && git commit -qm "Trial log [skip ci]" && git push || true
+          git add -f esp32.log out/v-esp32/sim.a.gz out/v-esp32/headers.json.gz out/v-esp32/flags.json && git commit -qm "Trial log [skip ci]" && git push || true
