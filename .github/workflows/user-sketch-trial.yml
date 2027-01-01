@@ -16,13 +16,17 @@ jobs:
       - uses: actions/checkout@v4
         with: { repository: candas-agent/Arduino-FOC-sim, ref: 238691d44e2d661f18174efddf2bf41693479c56, path: _sim }
       - uses: actions/checkout@v4
-        with: { repository: simplefoc/Arduino-FOC, ref: b3d8f3931342ae68a980d0140e24b9048eba098b, path: _lib }
+        with: { repository: simplefoc/Arduino-FOC, ref: b3d8f3931342ae68a980d0140e24b9048eba098b, path: _lib240 }
+      - uses: actions/checkout@v4
+        with: { repository: simplefoc/Arduino-FOC, ref: ae7b3add93b7ddb863cbb21ed31aae44330ae216, path: _libdev }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: |
           cd experiments/user-sketch && npm i --no-audit --no-fund
           IDF=$(cd ../../_sim/suite && python3 -c "import esp32core,os; os.makedirs('/tmp/idf', exist_ok=True); print(esp32core.fetch('/tmp/idf'))")
-          (node build.mjs ../../_lib ../../_sim out/v-esp32 $IDF && ls -l out/v-esp32 && gzip -9kf out/v-esp32/*.* && ls -l out/v-esp32/*.gz && node try.mjs out/v-esp32) 2>&1 | grep -v fetched > esp32.log || true
+          rm -rf out esp32.log
+          for v in 240 dev; do d=out/esp32-$v; mkdir -p out
+            (node build.mjs ../../_lib$v ../../_sim $d $IDF && gzip -9kf $d/sim.a $d/headers.json && ls -l $d && node try.mjs $d) 2>&1 | grep -v fetched >> esp32.log || true; done
           head -c 60000 esp32.log
           git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git add -f esp32.log out/v-esp32/sim.a.gz out/v-esp32/headers.json.gz out/v-esp32/flags.json && git commit -qm "Trial log [skip ci]" && git push || true
+          git rm -rq --cached out || true; git add -f esp32.log out/esp32-*/sim.a.gz out/esp32-*/headers.json.gz out/esp32-*/flags.json && git commit -qm "Trial log [skip ci]" && git push || true

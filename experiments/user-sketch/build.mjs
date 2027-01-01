@@ -8,6 +8,30 @@ const [part, parts] = share ? share.split('/').map(Number) : [-1, os.cpus().leng
 const sim = root + '/sim', text = new TextDecoder(), bytes = new TextEncoder(), c = 'idf/components/';
 const files = { lib: tree(lib + '/src', p => /\.(h|hpp|cpp)$/.test(p)), sim: tree(sim, p => /\.(h|cpp)$/.test(p)), compat: tree(here + '/compat'), board: { 'board.cpp': bytes.encode(fs.readFileSync(here + '/board.cpp', 'utf8')) } };
 if (esp) files.idf = tree(idf, p => /\.(h|c)$/.test(p) && !/esp32s3/.test(p));
+// what sketches of users call and the examples of the library do not
+files.sim.arduino['Wire.h'] = bytes.encode(fs.readFileSync(here + '/Wire.h', 'utf8'));
+const put = (f, from, to) => { const t = text.decode(files.sim.arduino[f]); if (!t.includes(from)) throw new Error(f + ': ' + from); files.sim.arduino[f] = bytes.encode(t.replace(from, () => to)); };
+put('Arduino.h', '#include <string>', '#include <string>\n#include <stdarg.h>');
+put('Arduino.h', '  virtual const char* newline() const', `  int printf(const char* f, ...) __attribute__((format(printf, 2, 3))) { char b[512]; va_list v; va_start(v, f); const int n = vsnprintf(b, sizeof b, f, v); va_end(v); print(b); return n; }
+  virtual const char* newline() const`);
+put('Arduino.h', '  void begin(unsigned long, int = 0) {}', `  void begin(unsigned long = 115200, int = 0, int = -1, int = -1) {}
+  void setRxBufferSize(int) {}
+  String readStringUntil(char e) { String s; for (int c; (c = read()) >= 0 && c != e;) s.s += (char)c; return s; }
+  String readString() { return readStringUntil(0); }
+  float parseFloat() { return (float)atof(readStringUntil('\\n').c_str()); }
+  long parseInt() { return atol(readStringUntil('\\n').c_str()); }`);
+put('Arduino.h', '  unsigned length() const', `  float toFloat() const { return (float)atof(s.c_str()); }
+  long toInt() const { return atol(s.c_str()); }
+  char charAt(unsigned i) const { return i < s.size() ? s[i] : 0; }
+  char operator[](unsigned i) const { return charAt(i); }
+  bool operator==(const String& o) const { return s == o.s; }
+  bool operator!=(const String& o) const { return s != o.s; }
+  int indexOf(const String& x, unsigned from = 0) const { const auto p = s.find(x.s, from); return p == std::string::npos ? -1 : (int)p; }
+  int indexOf(char x, unsigned from = 0) const { const auto p = s.find(x, from); return p == std::string::npos ? -1 : (int)p; }
+  String substring(unsigned a, unsigned b = ~0u) const { return a < s.size() ? String(s.substr(a, b == ~0u ? std::string::npos : b - a)) : String(); }
+  bool startsWith(const String& x) const { return s.compare(0, x.s.size(), x.s) == 0; }
+  void trim() { while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back(); size_t i = 0; while (i < s.size() && isspace((unsigned char)s[i])) i++; s.erase(0, i); }
+  unsigned length() const`);
 // the file system of the compiler does not follow two '..' in one path: these includes are written from the top
 const has = p => { let o = files; for (const k of p.split('/')) o = o?.[k]; return o instanceof Uint8Array; };
 (function flat(o, dir) { for (const [k, v] of Object.entries(o)) { if (!(v instanceof Uint8Array)) { flat(v, dir + k + '/'); continue; }
