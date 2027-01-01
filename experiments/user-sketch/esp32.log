@@ -1,0 +1,31 @@
+FAIL idf/components/esp_driver_mcpwm/src/mcpwm_cmpr.c Error: Exited with status 1 In file included from idf/components/esp_driver_mcpwm/src/mcpwm_cmpr.c:7:
+idf/components/esp_driver_mcpwm/src/mcpwm_private.h:12:10: fatal error: 'sys/cdefs.h' file not found
+   12 | #include <sys/cdefs.h>
+      |          ^~~~~~~~~~~~~
+1 error generated.
+
+FAIL idf/components/esp_driver_mcpwm/src/mcpwm_oper.c Error: Exited with status 1 In file included from idf/components/esp_driver_mcpwm/src/mcpwm_oper.c:7:
+idf/components/esp_driver_mcpwm/src/mcpwm_private.h:12:10: fatal error: 'sys/cdefs.h' file not found
+   12 | #include <sys/cdefs.h>
+      |          ^~~~~~~~~~~~~
+1 error generated.
+
+FAIL idf/components/esp_driver_mcpwm/src/mcpwm_gen.c Error: Exited with status 1 In file included from idf/components/esp_driver_mcpwm/src/mcpwm_gen.c:7:
+idf/components/esp_driver_mcpwm/src/mcpwm_private.h:12:10: fatal error: 'sys/cdefs.h' file not found
+   12 | #include <sys/cdefs.h>
+      |          ^~~~~~~~~~~~~
+1 error generated.
+
+FAIL idf/components/esp_driver_mcpwm/src/mcpwm_timer.c Error: Exited with status 1 In file included from idf/components/esp_driver_mcpwm/src/mcpwm_timer.c:7:
+idf/components/esp_driver_mcpwm/src/mcpwm_private.h:12:10: fatal error: 'sys/cdefs.h' file not found
+   12 | #include <sys/cdefs.h>
+      |          ^~~~~~~~~~~~~
+1 error generated.
+
+FAIL idf/components/esp_driver_mcpwm/src/mcpwm_com.c Error: Exited with status 1 In file included from idf/components/esp_driver_mcpwm/src/mcpwm_com.c:7:
+idf/components/esp_driver_mcpwm/src/mcpwm_private.h:12:10: fatal error: 'sys/cdefs.h' file not found
+   12 | #include <sys/cdefs.h>
+      |          ^~~~~~~~~~~~~
+1 error generated.
+
+some files failed
