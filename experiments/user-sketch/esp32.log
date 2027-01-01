@@ -1,31 +1,90 @@
-FAIL idf/components/esp_driver_mcpwm/src/mcpwm_cmpr.c Error: Exited with status 1 In file included from idf/components/esp_driver_mcpwm/src/mcpwm_cmpr.c:7:
-idf/components/esp_driver_mcpwm/src/mcpwm_private.h:12:10: fatal error: 'sys/cdefs.h' file not found
-   12 | #include <sys/cdefs.h>
-      |          ^~~~~~~~~~~~~
-1 error generated.
+sim.a 564514
+headers.json 5426485
+all.pch 13182136
+total 18736
+-rw-r--r-- 1 runner runner 13182136 Jan  1 10:13 all.pch
+-rw-r--r-- 1 runner runner     1065 Jan  1 10:13 flags.json
+-rw-r--r-- 1 runner runner  5426485 Jan  1 10:13 headers.json
+drwxr-xr-x 2 runner runner     4096 Jan  1 10:13 o
+-rw-r--r-- 1 runner runner   564514 Jan  1 10:13 sim.a
+-rw-r--r-- 1 runner runner 7859609 Jan  1 10:13 out/v-esp32/all.pch.gz
+-rw-r--r-- 1 runner runner     434 Jan  1 10:13 out/v-esp32/flags.json.gz
+-rw-r--r-- 1 runner runner  816615 Jan  1 10:13 out/v-esp32/headers.json.gz
+-rw-r--r-- 1 runner runner  181865 Jan  1 10:13 out/v-esp32/sim.a.gz
+===== old {"compile":969,"link":139} 828418
+561 ms 
+ESP32-DRV: Configuring 3PWM in group: 0 on timer: 0
+ESP32-DRV: Configuring 2 operators.
+ESP32-DRV: Configuring 3 comparators.
+ESP32-DRV: Configuring 3 generators.
+ESP32-DRV: Configuring center-aligned pwm.
+ESP32-DRV: Enabling timer: 0
+ESP32-DRV: MCPWM configured!
+MOT:Init
+MOT:Enable driver.
+Motor ready!
 
-FAIL idf/components/esp_driver_mcpwm/src/mcpwm_oper.c Error: Exited with status 1 In file included from idf/components/esp_driver_mcpwm/src/mcpwm_oper.c:7:
-idf/components/esp_driver_mcpwm/src/mcpwm_private.h:12:10: fatal error: 'sys/cdefs.h' file not found
-   12 | #include <sys/cdefs.h>
-      |          ^~~~~~~~~~~~~
-1 error generated.
+[sim] setup() returned at 1.001 s 
+ {"speed":0,"duty":[0,0,0],"dutySwing":0,"enabled":1,"code":0} 
+===== fixed {"compile":267,"link":87} 828430
+1071 ms 
+ESP32-DRV: Configuring 3PWM in group: 0 on timer: 0
+ESP32-DRV: Configuring 2 operators.
+ESP32-DRV: Configuring 3 comparators.
+ESP32-DRV: Configuring 3 generators.
+ESP32-DRV: Configuring center-aligned pwm.
+ESP32-DRV: Enabling timer: 0
+ESP32-DRV: MCPWM configured!
+MOT:Init
+MOT:Enable driver.
+Motor ready!
 
-FAIL idf/components/esp_driver_mcpwm/src/mcpwm_gen.c Error: Exited with status 1 In file included from idf/components/esp_driver_mcpwm/src/mcpwm_gen.c:7:
-idf/components/esp_driver_mcpwm/src/mcpwm_private.h:12:10: fatal error: 'sys/cdefs.h' file not found
-   12 | #include <sys/cdefs.h>
-      |          ^~~~~~~~~~~~~
-1 error generated.
+[sim] setup() returned at 1.001 s 
+ {"speed":5,"duty":[0.74469,0.33313,0.42188],"dutySwing":0.5,"enabled":1,"code":0} 
+===== wrong_en {"compile":268,"link":81} 828430
+940 ms 
+ESP32-DRV: Configuring 3PWM in group: 0 on timer: 0
+ESP32-DRV: Configuring 2 operators.
+ESP32-DRV: Configuring 3 comparators.
+ESP32-DRV: Configuring 3 generators.
+ESP32-DRV: Configuring center-aligned pwm.
+ESP32-DRV: Enabling timer: 0
+ESP32-DRV: MCPWM configured!
+MOT:Init
+MOT:Enable driver.
+Motor ready!
 
-FAIL idf/components/esp_driver_mcpwm/src/mcpwm_timer.c Error: Exited with status 1 In file included from idf/components/esp_driver_mcpwm/src/mcpwm_timer.c:7:
-idf/components/esp_driver_mcpwm/src/mcpwm_private.h:12:10: fatal error: 'sys/cdefs.h' file not found
-   12 | #include <sys/cdefs.h>
-      |          ^~~~~~~~~~~~~
-1 error generated.
+[sim] setup() returned at 1.001 s 
+ {"speed":0,"duty":[0.74469,0.33313,0.42188],"dutySwing":0.5,"enabled":0,"code":0} 
+===== no_init {"compile":261,"link":80} 828417
+412 ms 
+ERR-MOT:Init not possible, driver not init
+Motor ready!
 
-FAIL idf/components/esp_driver_mcpwm/src/mcpwm_com.c Error: Exited with status 1 In file included from idf/components/esp_driver_mcpwm/src/mcpwm_com.c:7:
-idf/components/esp_driver_mcpwm/src/mcpwm_private.h:12:10: fatal error: 'sys/cdefs.h' file not found
-   12 | #include <sys/cdefs.h>
-      |          ^~~~~~~~~~~~~
-1 error generated.
+[sim] setup() returned at 0.000 s 
+ {"speed":0,"duty":[0,0,0],"dutySwing":0,"enabled":0,"code":0} 
+===== input_only_pins {"compile":250,"link":83} 828430
+830 ms 
+ESP32-DRV: Configuring 3PWM in group: 0 on timer: 0
+ESP32-DRV: Configuring 2 operators.
+ESP32-DRV: Configuring 3 comparators.
+ESP32-DRV: Configuring 3 generators.
+ESP32-DRV: Configuring center-aligned pwm.
+ESP32-DRV: Enabling timer: 0
+ESP32-DRV: MCPWM configured!
+MOT:Init
+MOT:Enable driver.
+Motor ready!
 
-some files failed
+[sim] setup() returned at 1.001 s 
+ {"speed":0,"duty":[0,0,0.42188],"dutySwing":0,"enabled":1,"code":0} 
+===== typo {"compile":229} undefined
+sketch.ino:17:9: error: no member named 'mov' in 'BLDCMotor'
+   17 |   motor.mov(5)
+      |   ~~~~~ ^
+sketch.ino:17:15: error: expected ';' after expression
+   17 |   motor.mov(5)
+      |               ^
+      |               ;
+2 errors generated.
+
