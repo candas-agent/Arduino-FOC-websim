@@ -23,7 +23,7 @@ const cxx = ['-std=gnu++17', '-fno-exceptions'], list = [];
 const hal = [...cxx, ...gen, '-Icompat', '-include', 'compat/compat.h', ...(esp ? ['-DSIM_MCU'] : [])];
 list.unshift(['sim/hal.cpp', hal], ['sim/model/plant.cpp', hal], ['sim/model/stepper.cpp', hal], ['board/board.cpp', [...cxx, ...own]]);
 if (esp) { list.push(['sim/esp32/mcu.cpp', [...cxx, ...own]]);
-  for (const s of [...['timer', 'oper', 'cmpr', 'gen', 'com'].map(x => `esp_driver_mcpwm/src/mcpwm_${x}.c`), 'hal/mcpwm_hal.c', 'soc/esp32/mcpwm_periph.c', 'soc/esp32/gpio_periph.c']) list.push([c + s, ['-x', 'c', '-std=gnu17', ...own]]); }
+  for (const s of [...['timer', 'oper', 'cmpr', 'gen', 'com'].map(x => `esp_driver_mcpwm/src/mcpwm_${x}.c`), 'hal/mcpwm_hal.c', 'soc/esp32/mcpwm_periph.c', 'soc/esp32/gpio_periph.c']) list.push([c + s, ['-x', 'c', '-std=gnu17', '-Icompat', ...own]]); }
 if (part >= 0) {
   let bad = 0;
   for (const [f, more] of list.filter((_, i) => i % parts === part)) {
