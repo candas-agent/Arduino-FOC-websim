@@ -2,7 +2,7 @@
 // (sim/simfw.cpp, AS5047 / AS5147 protocol, same model as Arduino-FOC-sim sim/hal.cpp); 8 bit transfers return 0.
 #pragma once
 #include <Arduino.h>
-uint16_t sim_spi_transfer16(uint16_t x);  // sim/simfw.cpp
+uint16_t sim_spi_transfer16(uint16_t x, int bus = 0);  // sim/simfw.cpp
 #ifndef MSBFIRST
 #define MSBFIRST 1
 #endif
