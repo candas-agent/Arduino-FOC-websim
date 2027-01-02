@@ -14,19 +14,20 @@ export function readSketch(text, board = 'esp32') {
 }
 const ok = x => Number.isInteger(x) && x >= 0;
 // the wiring that the sketch describes, as keys of the simulator; what: what the page cannot simulate
-export function wiring(sk, board) {
+export function wiring(sk, board, lang = 'fr') {
+  const tr = (fr, en) => lang === 'fr' ? fr : en;
   const w = {}, what = [], d = sk.drivers[0], m = sk.motors[0], s = sk.sensors[0], c = sk.senses[0], set = (k, x) => { if (ok(x)) w[k] = x; };
-  if (d?.type === 'BLDCDriver3PWM') { ['pin_a', 'pin_b', 'pin_c', 'pin_en'].forEach((k, i) => set(k, d.args[i])); if (ok(d.args[4])) what.push('trois broches d’activation (la première seule est câblée)'); }
-  else if (d) what.push(d.type === 'BLDCDriver6PWM' ? 'un pilote à 6 PWM' : 'un moteur pas à pas');
+  if (d?.type === 'BLDCDriver3PWM') { ['pin_a', 'pin_b', 'pin_c', 'pin_en'].forEach((k, i) => set(k, d.args[i])); if (ok(d.args[4])) what.push(tr('trois broches d’activation (la première seule est câblée)', 'three enable pins (only the first one is wired)')); }
+  else if (d) what.push(d.type === 'BLDCDriver6PWM' ? tr('un pilote à 6 PWM', 'a 6 PWM driver') : tr('un moteur pas à pas', 'a stepper motor'));
   if (m?.type === 'BLDCMotor' && m.args[0] > 0) w.pp = m.args[0];
-  if (sk.motors.length > 1) what.push('un deuxième moteur (le premier seul tourne)');
+  if (sk.motors.length > 1) what.push(tr('un deuxième moteur (le premier seul tourne)', 'a second motor (only the first one turns)'));
   if (s) { const a = s.args, r = s.raw[0] || '';
-    if (s.type === 'MagneticSensorI2C') { w.i2c_chip = /AS5600/.test(r) || a[0] === 0x36 ? 1 : /AS5048/.test(r) || a[0] === 0x40 ? 2 : /MT6701/.test(r) || a[0] === 6 ? 3 : 0; if (!w.i2c_chip) { delete w.i2c_chip; what.push('ce capteur I2C'); } }
-    else if (s.type === 'MagneticSensorSPI') { if (/MA7/.test(r)) what.push('le capteur ' + r); set('pin_spi_cs', /_SPI/.test(r) ? a[1] : a[0]); }
+    if (s.type === 'MagneticSensorI2C') { w.i2c_chip = /AS5600/.test(r) || a[0] === 0x36 ? 1 : /AS5048/.test(r) || a[0] === 0x40 ? 2 : /MT6701/.test(r) || a[0] === 6 ? 3 : 0; if (!w.i2c_chip) { delete w.i2c_chip; what.push(tr('ce capteur I2C', 'this I2C sensor')); } }
+    else if (s.type === 'MagneticSensorSPI') { if (/MA7/.test(r)) what.push(tr('le capteur ', 'the sensor ') + r); set('pin_spi_cs', /_SPI/.test(r) ? a[1] : a[0]); }
     else if (s.type === 'HallSensor') ['a', 'b', 'c'].forEach((k, i) => set('pin_hall_' + k, a[i]));
     else if (s.type === 'Encoder') { set('pin_enc_a', a[0]); set('pin_enc_b', a[1]); w.ppr = a[2]; set('pin_enc_i', a[3]); }
-    else what.push('le capteur ' + s.type); }
+    else what.push(tr('le capteur ', 'the sensor ') + s.type); }
   if (c?.type === 'InlineCurrentSense') { const mv = /^\d+$/.test(c.raw[0]) && c.args[0] >= 1, o = mv ? 1 : 2; w.cs_gain = mv ? c.args[0] / 1000 : c.args[0] * c.args[1]; ['a', 'b', 'c'].forEach((k, i) => set('pin_cs_' + k, c.args[o + i])); if (board === 'esp32') { w.cs_vref = 3.3; w.cs_mid = 1.65; } }
-  else if (c) what.push('la mesure de courant sous les transistors (low-side)');
+  else if (c) what.push(tr('la mesure de courant sous les transistors (low-side)', 'low-side current sensing'));
   return { w, what };
 }
