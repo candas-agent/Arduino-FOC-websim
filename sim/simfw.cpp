@@ -241,6 +241,7 @@ static bool g_in_isr = false;
 static void advance(double s);
 SPIClass SPI;
 TwoWire Wire;
+SimI2cDevice* sim_i2c_device = nullptr;  // none: the magnetic sensor answers on the I2C bus
 #include "magnetic.h"
 static void pinEdge(int pin) {  // interrupt at the edge time
   auto it = g_isr.find(pin);
