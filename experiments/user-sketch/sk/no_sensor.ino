@@ -1,6 +1,6 @@
 #include <SimpleFOC.h>
 
-// capteur branché sur SDA 19 et SCL 18
+// sensor wired to SDA 19 and SCL 18
 MagneticSensorI2C sensor = MagneticSensorI2C(AS5600_I2C);
 BLDCMotor motor = BLDCMotor(7);
 BLDCDriver3PWM driver = BLDCDriver3PWM(32, 33, 25, 22);

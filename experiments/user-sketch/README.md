@@ -38,11 +38,11 @@ and nothing is printed, because `loopFOC()` now writes the voltage in open loop 
 - The user gives the wiring of the board and the motor. Power supply, wires and dead parts are not seen.
 - The Arduino functions of the ESP32 are imitated, its processor is not emulated. No Wi-Fi, no second core.
 
-## The page "Teste ton programme" (2027-01-01)
-Separate from the web simulator, private for now, in English and French (the browser's language, or the button at the top; `data-fr` and `tr(French, English)` hold the texts). Write, play, see the motor turn (play, pause, go back), read what is wrong.
+## The page "Test your sketch" (2027-01-01)
+Separate from the web simulator, private for now, in English. Write, play, see the motor turn (play, pause, go back), read what is wrong.
 - `node build.mjs` once per board and version (ESP32 by the workflow: `out/esp32-240`, `out/esp32-dev`; generic board locally: `gen-240`, `gen-dev`), `all.pch` with the same `web/engine.mjs`, then `sh page.sh <out> <pack>...`.
 - `web/sketch.mjs` reads pins, pole pairs, sensor and current sense in the text and wires the board the same way; what is typed under "Cablage" replaces it and is compared with the sketch. Wired: open loop, AS5600 / AS5048B / MT6701 on I2C, AS5047 on SPI, hall, encoder, in-line current sense. Not yet: 6PWM, steppers, low-side sense, analog and PWM sensors, a second motor.
-- `web/explain.mjs` writes the messages from the text and the simulated run. `node try.mjs <pack> <sketches> [key=value] ["0.5 T5"]` prints them (`PAGE_LANG=fr` for French).
+- `web/explain.mjs` writes the messages from the text and the simulated run. `node try.mjs <pack> <sketches> [key=value] ["0.5 T5"]` prints them.
 - `web/share.mjs`: the sketch in the link, deflate with a dictionary (`web/dict.mjs`, never to be changed: links need it). 89 library examples: median 722 characters, 3 above 2000 (limit of Discord).
 - On claude.ai a `#` of more than 100 to 200 characters does not reach the page: the link must be pasted there. It opens directly on an ordinary web host.
 - Browser cache: 46 MB at the first visit (base64), nothing of the compiler at the next ones.

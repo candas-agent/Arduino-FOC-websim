@@ -1,6 +1,6 @@
 #include <SimpleFOC.h>
 
-// capteur AS5600 sur le bus I2C
+// AS5600 sensor on the I2C bus
 MagneticSensorI2C sensor = MagneticSensorI2C(AS5600_I2C);
 BLDCMotor motor = BLDCMotor(7);
 BLDCDriver3PWM driver = BLDCDriver3PWM(32, 33, 25, 22);
@@ -31,6 +31,6 @@ void setup() {
 
 void loop() {
   motor.loopFOC();
-  // un demi-tour, puis retour, chaque seconde
+  // half a turn, then back, every second
   motor.move((millis() / 1000) % 2 ? 3.14 : 0);
 }
